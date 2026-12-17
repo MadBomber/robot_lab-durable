@@ -16,6 +16,7 @@ require 'robot_lab'
 require 'robot_lab/durable'
 
 require 'minitest/autorun'
+require 'minitest/mock'
 require 'minitest/reporters'
 
 # rubocop:disable Style/FileOpen, Style/GlobalStdStream, Layout/LineLength
