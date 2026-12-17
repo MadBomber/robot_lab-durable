@@ -287,11 +287,9 @@ robot  = RobotLab.build(
                4. If you observe a reliable pattern, call RecordKnowledge to preserve it.
                5. When uncertain, do nothing rather than guess.
            PROMPT
-           local_tools: [AdjustParameters]
+           # robot_lab binds each tool to this robot when it runs.
+           local_tools: [AdjustParameters, RobotLab::RecallKnowledge, RobotLab::RecordKnowledge]
          )
-# The durable tools are attached as instances bound to the robot.
-robot.local_tools << RobotLab::RecallKnowledge.new(robot: robot)
-robot.local_tools << RobotLab::RecordKnowledge.new(robot: robot)
 robot.on(RobotLab::Durable::Hook)
 
 warmed_up    = false

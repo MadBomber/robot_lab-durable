@@ -14,12 +14,23 @@ module RobotLab
       return 'No durable session active on this robot.' unless adapter
 
       entries = adapter.recall(query: query)
+      return no_knowledge_message(query) if entries.empty?
 
-      if entries.empty?
-        "No relevant past knowledge found for: #{query}. When in doubt, skip."
-      else
-        "Relevant past knowledge:\n#{entries.map { |entry| format_entry(entry) }.join("\n")}"
-      end
+      "Relevant past knowledge:\n#{format_entries(entries)}"
+    end
+
+    # What the robot is told when nothing relevant was recalled.
+    #
+    # @param query [String]
+    # @return [String]
+    def no_knowledge_message(query)
+      "No relevant past knowledge found for: #{query}. When in doubt, skip."
+    end
+
+    # @param entries [Array<RobotLab::Durable::Entry>]
+    # @return [String] one formatted line per entry
+    def format_entries(entries)
+      entries.map { |entry| format_entry(entry) }.join("\n")
     end
 
     # One line per entry: "[category] content — reasoning". The reasoning part

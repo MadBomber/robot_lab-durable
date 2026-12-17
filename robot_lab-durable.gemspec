@@ -34,6 +34,6 @@ Gem::Specification.new do |spec|
 
   spec.require_paths = ['lib']
 
-  spec.add_dependency 'robot_lab', '~> 0.6'
+  spec.add_dependency 'robot_lab', '~> 0.6', '>= 0.6.3'
   spec.add_dependency 'htm'
 end
