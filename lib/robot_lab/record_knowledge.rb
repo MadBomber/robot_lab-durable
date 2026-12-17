@@ -25,10 +25,10 @@ module RobotLab
       "Recorded: #{content}"
     end
 
-    # The robot whose session learnings are updated: the tool's own robot when
-    # it was attached as an instance (RecordKnowledge.new(robot: robot)),
-    # otherwise the robot of the active durable run. A tool attached as a bare
-    # class has no robot of its own.
+    # The robot whose session learnings are updated: the tool's own robot
+    # (robot_lab binds it at the start of each run, whether the tool was
+    # attached as a class or an instance), otherwise the robot of the active
+    # durable run, for a tool executed outside Robot#run.
     #
     # @return [RobotLab::Robot, nil]
     def learner

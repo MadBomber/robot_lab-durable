@@ -29,7 +29,7 @@ All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robo
 
 **`RecallKnowledge`** (`recall_knowledge.rb`) — `RobotLab::Tool` subclass. Takes a `query` param, calls `Hook.current_adapter.recall`, formats results for the LLM. Returns "No relevant past knowledge found" when empty — instructs the robot to skip rather than guess.
 
-**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` params. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot or, for a tool attached as a bare class, `Hook.current_robot`. HTM deduplicates by content hash so double-writes are harmless.
+**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` params. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot (robot_lab ≥ 0.6.3 binds it at the start of each run, even for a tool attached as a bare class) or, for a tool executed outside `Robot#run`, `Hook.current_robot`. HTM deduplicates by content hash so double-writes are harmless.
 
 ## Enabling
 

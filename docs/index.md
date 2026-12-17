@@ -170,7 +170,7 @@ adapter.record(content: content, reasoning: reasoning, category: category)
 learner&.learn(content)   # learner = robot || Hook.current_robot
 ```
 
-`robot.learn` adds the content to the robot's in-memory learnings, which `robot_lab` prepends to the user message on each later `run()` of the same robot object. It is called on the tool's own robot when the tool was attached as an instance (`RobotLab::RecordKnowledge.new(robot: robot)`), otherwise on the robot of the active durable run (`Hook.current_robot`) — so attaching the bare class works. Because HTM deduplicates by content hash, the subsequent `on_learn` callback does not produce a duplicate entry.
+`robot.learn` adds the content to the robot's in-memory learnings, which `robot_lab` prepends to the user message on each later `run()` of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). Because HTM deduplicates by content hash, the subsequent `on_learn` callback does not produce a duplicate entry.
 
 ---
 

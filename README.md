@@ -93,7 +93,7 @@ Calls `Hook.current_adapter.recall(query:)` with the query text provided by the 
 
 ### RecordKnowledge
 
-Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own (`RobotLab::RecordKnowledge.new(robot: robot)`) or, when the tool was attached as a bare class, the robot of the active durable run (`Hook.current_robot`). Because HTM deduplicates by content hash, no explicit double-write prevention is necessary.
+Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own: robot_lab (0.6.3+) binds it at the start of each run, whether `RobotLab::RecordKnowledge` was attached as a bare class or an instance. A tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). Because HTM deduplicates by content hash, no explicit double-write prevention is necessary.
 
 ## Day Trader Demo
 
