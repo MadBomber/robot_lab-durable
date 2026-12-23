@@ -460,6 +460,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#write-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write gate
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -903,6 +914,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#write-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write gate
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1209,9 +1231,9 @@ This gem is under active development. APIs may change without notice.</p>
 <tbody>
 <tr>
 <td><code>record</code></td>
-<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>)</td>
+<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>), <code>gate:</code> (Symbol, default <code>:all</code>)</td>
 <td>Integer (HTM node_id)</td>
-<td>Calls <code>htm.remember(content, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
+<td>Calls <code>htm.remember(content, gate:, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
 </tr>
 <tr>
 <td><code>recall</code></td>
@@ -1242,6 +1264,36 @@ This gem is under active development. APIs may change without notice.</p>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">raw_nodes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">adapter</span><span class="o">.</span><span class="n">htm</span><span class="o">.</span><span class="n">recall</span><span class="p">(</span><span class="s2">"risk tolerance"</span><span class="p">,</span><span class="w"> </span><span class="ss">strategy</span><span class="p">:</span><span class="w"> </span><span class="ss">:vector</span><span class="p">,</span><span class="w"> </span><span class="ss">raw</span><span class="p">:</span><span class="w"> </span><span class="kp">true</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Use <code>adapter.htm</code> when you need HTM operations not exposed through <code>Adapter</code>, such as bulk deletion or direct node inspection.</p>
+<h3 id="write-gate">Write gate<a class="headerlink" href="#write-gate" title="Permanent link">&para;</a></h3>
+<p>HTM can check content for noise (terminal output, stack traces, bare acknowledgements) and well-known secret formats before storing it. <strong>The check is off unless you turn it on in HTM's configuration</strong>, for example with <code>HTM_WRITE_GATE__MODE=strict</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>write_gate.mode</code></th>
+<th>Flagged content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>off</code> (default)</td>
+<td>Stored; nothing is checked.</td>
+</tr>
+<tr>
+<td><code>warn</code></td>
+<td>Stored, logged and stamped in the entry's metadata.</td>
+</tr>
+<tr>
+<td><code>strict</code></td>
+<td>Not stored.</td>
+</tr>
+</tbody>
+</table>
+<p>In <code>strict</code> mode a rejection does not stop the robot's run:</p>
+<ul>
+<li><code>RecordKnowledge</code> returns <code>Not recorded: &lt;why&gt;</code> to the model, naming the field that was refused, and the text is not added to the robot's session learnings.</li>
+<li>A line learned with <code>robot.learn</code> stays in the session learnings but is not persisted; the reasons are logged as a warning.</li>
+</ul>
+<p>The reasons never quote a secret, only its label (such as <code>aws_access_key</code>). <code>content</code> is checked for noise and secrets, <code>reasoning</code> for secrets only. Your own code can narrow the check for one call with <code>adapter.record(content:, gate: :secrets)</code> or turn it off for both fields with <code>gate: :none</code>. See HTM's <a href="https://madbomber.github.io/htm/guides/write-gate/">write gate guide</a>.</p>
 <hr />
 <h2 id="entry-fields">Entry Fields<a class="headerlink" href="#entry-fields" title="Permanent link">&para;</a></h2>
 <p><code>Durable::Entry</code> is constructed via <code>Entry.from_node(node)</code> from a raw HTM node hash. HTM nodes use string keys (not symbols), so <code>from_node</code> reads <code>node['id']</code>, not <code>node[:id]</code>. HTM's raw recall rows have no <code>'metadata'</code> key; <code>Adapter#recall</code> merges it in from a separate lookup before calling <code>from_node</code>. A node with no stored metadata yields <code>reasoning: nil</code> and <code>category: :fact</code>.</p>
