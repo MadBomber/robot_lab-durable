@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1171,7 +1171,7 @@ This gem is under active development. APIs may change without notice.</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <ul>
 <li>PostgreSQL with the pgvector extension enabled.</li>
-<li>The <code>htm</code> gem — see documentation at <a href="https://madbomber.github.io/htm">https://madbomber.github.io/htm</a>.</li>
+<li>The <code>htm</code> gem, 0.3 or newer — see documentation at <a href="https://madbomber.github.io/htm">https://madbomber.github.io/htm</a>. An HTM database created by an earlier version needs <code>htm db migrate</code>, from the <code>htm-cli</code> gem (0.3.0 adds migrations 00017 to 00019).</li>
 <li>The <code>robot_lab</code> gem.</li>
 </ul>
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
@@ -1211,7 +1211,7 @@ This gem is under active development. APIs may change without notice.</p>
 <td><code>record</code></td>
 <td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>)</td>
 <td>Integer (HTM node_id)</td>
-<td>Calls <code>htm.remember(content, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash — safe to call with the same content multiple times. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
+<td>Calls <code>htm.remember(content, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
 </tr>
 <tr>
 <td><code>recall</code></td>
@@ -1299,12 +1299,13 @@ This gem is under active development. APIs may change without notice.</p>
 <li>In <code>ensure</code>, clears the thread-local adapter and robot so state never leaks to subsequent runs on the same thread.</li>
 </ol>
 <h3 id="on_learn">on_learn<a class="headerlink" href="#on_learn" title="Permanent link">&para;</a></h3>
-<p>Fires after each call to <code>robot.learn(text)</code>, but only persists when both of these hold:</p>
+<p>Fires after each call to <code>robot.learn(text)</code>, but only persists when all of these hold:</p>
 <ol>
 <li><code>ctx.stored</code> is true — <code>robot.learn</code> sets this only when the text was actually added to the robot's in-memory <code>@learnings</code> list. If <code>text</code> is a substring of an existing learning, <code>ctx.stored</code> stays <code>false</code> and <code>on_learn</code> returns early without recording. (In the reverse case — an existing learning is a substring of <code>text</code> — <code>robot.learn</code> drops the shorter learning and stores <code>text</code>, so <code>ctx.stored</code> is <code>true</code>; see <code>robot.learn</code>'s dedup rule in <code>robot_lab</code> core.)</li>
 <li>A durable session is active (<code>Hook.current_adapter</code> is non-nil).</li>
+<li><code>RecordKnowledge</code> has not just written the same text (see <code>Hook.already_recorded</code>).</li>
 </ol>
-<p>When both hold, calls:</p>
+<p>When all hold, calls:</p>
 <div class="language-ruby highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">ctx</span><span class="o">.</span><span class="n">text</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="ss">:observation</span><span class="p">)</span>
 </span></code></pre></div>
 <p>This persists the learning immediately. HTM's content-hash deduplication ensures that re-seeding the same fact across sessions does not create duplicate entries. Because the first write of a given content fixes its metadata, text that first reaches HTM through <code>on_learn</code> stays categorised as <code>observation</code> even if <code>RecordKnowledge</code> later records the same text under another category.</p>
@@ -1375,9 +1376,9 @@ This gem is under active development. APIs may change without notice.</p>
 <p>Returns <code>"Recorded: &lt;content&gt;"</code> on success, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active.</p>
 <p>Implementation calls:</p>
 <div class="language-ruby highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="ss">reasoning</span><span class="p">:</span><span class="w"> </span><span class="n">reasoning</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="n">category</span><span class="p">)</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">learner</span><span class="o">&amp;.</span><span class="n">learn</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w">   </span><span class="c1"># learner = robot || Hook.current_robot</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="no">Hook</span><span class="o">.</span><span class="n">already_recorded</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">learner</span><span class="o">&amp;.</span><span class="n">learn</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1"># learner = robot || Hook.current_robot</span>
 </span></code></pre></div>
-<p><code>robot.learn</code> adds the content to the robot's in-memory learnings, which <code>robot_lab</code> prepends to the user message on each later <code>run()</code> of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside <code>Robot#run</code> falls back to the robot of the active durable run (<code>Hook.current_robot</code>). Because HTM deduplicates by content hash, the subsequent <code>on_learn</code> callback does not produce a duplicate entry.</p>
+<p><code>robot.learn</code> adds the content to the robot's in-memory learnings, which <code>robot_lab</code> prepends to the user message on each later <code>run()</code> of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside <code>Robot#run</code> falls back to the robot of the active durable run (<code>Hook.current_robot</code>). The <code>learn</code> call runs inside <code>Hook.already_recorded(content)</code>, so the subsequent <code>on_learn</code> callback does not write the text again and one tool call counts as one statement in HTM.</p>
 <hr />
 <h2 id="htm-recall-strategies">HTM Recall Strategies<a class="headerlink" href="#htm-recall-strategies" title="Permanent link">&para;</a></h2>
 <table>
