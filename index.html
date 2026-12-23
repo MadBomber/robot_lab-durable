@@ -1231,9 +1231,9 @@ This gem is under active development. APIs may change without notice.</p>
 <tbody>
 <tr>
 <td><code>record</code></td>
-<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>), <code>gate:</code> (Symbol, default <code>:all</code>)</td>
+<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>), <code>gate:</code> (Symbol, default <code>:all</code>), <code>supersedes:</code> (Integer or Array, optional), <code>reason:</code> (String, default <code>reasoning</code>)</td>
 <td>Integer (HTM node_id)</td>
-<td>Calls <code>htm.remember(content, gate:, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
+<td>Calls <code>htm.remember(content, gate:, supersedes:, reason:, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
 </tr>
 <tr>
 <td><code>recall</code></td>
@@ -1388,7 +1388,7 @@ This gem is under active development. APIs may change without notice.</p>
 </tbody>
 </table>
 <p><code>limit</code> and <code>strategy</code> are not exposed as tool parameters — the tool always calls <code>adapter.recall</code> with its defaults (<code>limit: 20</code>, <code>strategy: :hybrid</code>). Use <code>Hook.current_adapter</code> directly (see <a href="#adapter-api">Adapter API</a>) if you need to control those.</p>
-<p>Returns formatted text entries (<code>"[category] content — reasoning"</code>, one per line, prefixed with <code>"Relevant past knowledge:"</code>) when matches are found; the <code>" — reasoning"</code> part is omitted for entries stored without reasoning. Returns <code>"No relevant past knowledge found for: &lt;query&gt;. When in doubt, skip."</code> when the recall is empty, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active (e.g. the hook wasn't registered with <code>robot.on</code>).</p>
+<p>Returns formatted text entries (<code>"[#id category] content — reasoning"</code>, one per line, prefixed with <code>"Relevant past knowledge:"</code>) when matches are found; the <code>" — reasoning"</code> part is omitted for entries stored without reasoning. Returns <code>"No relevant past knowledge found for: &lt;query&gt;. When in doubt, skip."</code> when the recall is empty, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active (e.g. the hook wasn't registered with <code>robot.on</code>).</p>
 <p>Implementation calls:</p>
 <div class="language-ruby highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="no">Hook</span><span class="o">.</span><span class="n">current_adapter</span><span class="o">.</span><span class="n">recall</span><span class="p">(</span><span class="ss">query</span><span class="p">:</span><span class="w"> </span><span class="n">query</span><span class="p">)</span>
 </span></code></pre></div>
@@ -1422,12 +1422,24 @@ This gem is under active development. APIs may change without notice.</p>
 <td>yes</td>
 <td>One of: fact, preference, pattern, correction</td>
 </tr>
+<tr>
+<td><code>supersedes</code></td>
+<td>Array of String</td>
+<td>no</td>
+<td>Numbers of the recalled memories this one replaces</td>
+</tr>
 </tbody>
 </table>
-<p>All three are required — neither <code>parameter</code> (which defaults to <code>required: true</code>) nor the tool's <code>execute(content:, reasoning:, category:)</code> signature declares a default. (The <code>'fact'</code> default described in the <a href="#adapter-api">Adapter API</a> applies only when calling <code>Adapter#record</code> directly, not through this tool.)</p>
-<p>Returns <code>"Recorded: &lt;content&gt;"</code> on success, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active.</p>
+<p>The first three are required: neither <code>parameter</code> (which defaults to <code>required: true</code>) nor the tool's <code>execute</code> signature declares a default for them. (The <code>'fact'</code> default described in the <a href="#adapter-api">Adapter API</a> applies only when calling <code>Adapter#record</code> directly, not through this tool.)</p>
+<p>To correct a memory, the robot passes its number from the recall output in <code>supersedes</code>, normally with <code>category: correction</code>. For example, <code>supersedes: ["42"]</code> replaces the entry shown as <code>[#42 fact]</code>. HTM stores the correction and retires the old memory in one transaction, so the old one is no longer recalled. It is not erased: it stays in HTM's <a href="https://madbomber.github.io/htm/guides/timeline/">timeline</a>, with the reasoning as the reason for the change.</p>
+<ul>
+<li>If a number is not an active memory, nothing is stored and the tool returns <code>Not recorded: supersedes: no active node &lt;id&gt;</code>.</li>
+<li>HTM's memory is shared, so a robot can retire a memory that another robot recorded.</li>
+<li>The old text stays in the session learnings of a robot that learned it earlier in the same session; <code>robot_lab</code> has no call to remove one.</li>
+</ul>
+<p>Returns <code>"Recorded: &lt;content&gt;"</code> on success (followed by <code>(replaces #42)</code> when it superseded a memory), <code>"Not recorded: &lt;why&gt;"</code> when HTM refuses the write, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active.</p>
 <p>Implementation calls:</p>
-<div class="language-ruby highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="ss">reasoning</span><span class="p">:</span><span class="w"> </span><span class="n">reasoning</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="n">category</span><span class="p">)</span>
+<div class="language-ruby highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="ss">reasoning</span><span class="p">:</span><span class="w"> </span><span class="n">reasoning</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="n">category</span><span class="p">,</span><span class="w"> </span><span class="ss">supersedes</span><span class="p">:</span><span class="w"> </span><span class="n">node_ids</span><span class="p">(</span><span class="n">supersedes</span><span class="p">))</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="no">Hook</span><span class="o">.</span><span class="n">already_recorded</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">learner</span><span class="o">&amp;.</span><span class="n">learn</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1"># learner = robot || Hook.current_robot</span>
 </span></code></pre></div>
 <p><code>robot.learn</code> adds the content to the robot's in-memory learnings, which <code>robot_lab</code> prepends to the user message on each later <code>run()</code> of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside <code>Robot#run</code> falls back to the robot of the active durable run (<code>Hook.current_robot</code>). The <code>learn</code> call runs inside <code>Hook.already_recorded(content)</code>, so the subsequent <code>on_learn</code> callback does not write the text again and one tool call counts as one statement in HTM.</p>
