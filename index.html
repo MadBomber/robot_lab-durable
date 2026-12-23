@@ -439,6 +439,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#recall-filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recall filters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#accessing-the-current-adapter" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -893,6 +904,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#recall-filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recall filters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#accessing-the-current-adapter" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1231,13 +1253,13 @@ This gem is under active development. APIs may change without notice.</p>
 <tbody>
 <tr>
 <td><code>record</code></td>
-<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>), <code>gate:</code> (Symbol, default <code>:all</code>), <code>supersedes:</code> (Integer or Array, optional), <code>reason:</code> (String, default <code>reasoning</code>)</td>
+<td><code>content:</code> (String, required), <code>reasoning:</code> (String, optional), <code>category:</code> (String/Symbol, default <code>'fact'</code>), <code>gate:</code> (Symbol, default <code>:all</code>), <code>supersedes:</code> (Integer or Array, optional), <code>reason:</code> (String, default <code>reasoning</code>), <code>confidence:</code> (Float, optional), <code>evidence:</code> (node id or ids, optional)</td>
 <td>Integer (HTM node_id)</td>
-<td>Calls <code>htm.remember(content, gate:, supersedes:, reason:, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
+<td>Calls <code>htm.remember(content, gate:, supersedes:, reason:, status:, confidence:, evidence:, metadata: { reasoning:, category: })</code>. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its <code>restated_count</code>, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored <code>reasoning</code> or <code>category</code>.</td>
 </tr>
 <tr>
 <td><code>recall</code></td>
-<td><code>query:</code> (String, required), <code>limit:</code> (Integer, default 20), <code>strategy:</code> (Symbol, default <code>:hybrid</code>)</td>
+<td><code>query:</code> (String, required), <code>limit:</code> (Integer, default 20), <code>strategy:</code> (Symbol, default <code>:hybrid</code>), and the filters below</td>
 <td><code>Array&lt;Entry&gt;</code></td>
 <td>Calls <code>htm.recall(query, limit:, strategy:, raw: true)</code>, looks up the recalled nodes' metadata via <code>metadata_for</code> (HTM's raw recall rows do not include it), then wraps each result in <code>Entry.from_node</code>.</td>
 </tr>
@@ -1255,6 +1277,35 @@ This gem is under active development. APIs may change without notice.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="recall-filters">Recall filters<a class="headerlink" href="#recall-filters" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Keeps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>category:</code></td>
+<td>Memories recorded in this category</td>
+</tr>
+<tr>
+<td><code>status:</code></td>
+<td>Memories known this way: <code>:asserted</code>, <code>:extracted</code>, <code>:inferred</code>, <code>:hypothesis</code>, or several</td>
+</tr>
+<tr>
+<td><code>min_confidence:</code></td>
+<td>Memories at least this confident; unrated ones count as 1.0</td>
+</tr>
+<tr>
+<td><code>entity:</code>, <code>entities:</code></td>
+<td>Memories that mention the entity, or any of several. Needs HTM's entity extraction, which is off by default; without it nothing matches</td>
+</tr>
+</tbody>
+</table>
+<p><code>explain: true</code> fills <code>Entry#explanation</code> with which searches found the entry and why it ranked where it did.</p>
+<p>How HTM regards a new memory follows from its category: <code>observation</code> (what <code>robot.learn</code> persists) and <code>pattern</code> are recorded as inferred, everything else as stated directly. The first write decides, so memories stored before this version stay marked as stated.</p>
 <h3 id="accessing-the-current-adapter">Accessing the current adapter<a class="headerlink" href="#accessing-the-current-adapter" title="Permanent link">&para;</a></h3>
 <div class="language-ruby highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">adapter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="no">RobotLab</span><span class="o">::</span><span class="no">Durable</span><span class="o">::</span><span class="no">Hook</span><span class="o">.</span><span class="n">current_adapter</span>
 </span></code></pre></div>
@@ -1337,6 +1388,30 @@ This gem is under active development. APIs may change without notice.</p>
 <td>Timestamp exactly as returned by HTM (a <code>Time</code> from the PostgreSQL <code>created_at</code> column) — <code>Entry</code> passes it through without parsing or converting it</td>
 <td><code>node['created_at']</code></td>
 </tr>
+<tr>
+<td><code>restated_count</code></td>
+<td>Integer</td>
+<td>How many times the content was recorded</td>
+<td><code>node['restated_count']</code></td>
+</tr>
+<tr>
+<td><code>epistemic_status</code></td>
+<td>Symbol</td>
+<td>How it is known: <code>:asserted</code>, <code>:extracted</code>, <code>:inferred</code> or <code>:hypothesis</code></td>
+<td><code>node['epistemic_status']</code></td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td>Float / nil</td>
+<td>0.0 to 1.0, or nil when unrated</td>
+<td><code>node['confidence']</code></td>
+</tr>
+<tr>
+<td><code>explanation</code></td>
+<td>Hash / nil</td>
+<td>HTM's account of the ranking, when recalled with <code>explain: true</code></td>
+<td><code>node['explain']</code></td>
+</tr>
 </tbody>
 </table>
 <hr />
@@ -1385,13 +1460,27 @@ This gem is under active development. APIs may change without notice.</p>
 <td>yes</td>
 <td>Natural-language description of the decision you are about to make</td>
 </tr>
+<tr>
+<td><code>category</code></td>
+<td>String</td>
+<td>no</td>
+<td>Only memories recorded in this category</td>
+</tr>
+<tr>
+<td><code>stated_only</code></td>
+<td>Boolean</td>
+<td>no</td>
+<td><code>true</code> leaves out inferred memories</td>
+</tr>
 </tbody>
 </table>
 <p><code>limit</code> and <code>strategy</code> are not exposed as tool parameters — the tool always calls <code>adapter.recall</code> with its defaults (<code>limit: 20</code>, <code>strategy: :hybrid</code>). Use <code>Hook.current_adapter</code> directly (see <a href="#adapter-api">Adapter API</a>) if you need to control those.</p>
-<p>Returns formatted text entries (<code>"[#id category] content — reasoning"</code>, one per line, prefixed with <code>"Relevant past knowledge:"</code>) when matches are found; the <code>" — reasoning"</code> part is omitted for entries stored without reasoning. Returns <code>"No relevant past knowledge found for: &lt;query&gt;. When in doubt, skip."</code> when the recall is empty, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active (e.g. the hook wasn't registered with <code>robot.on</code>).</p>
+<p>Returns formatted text entries (<code>"[label] content — reasoning"</code>, one per line, prefixed with <code>"Relevant past knowledge:"</code>) when matches are found; the <code>" — reasoning"</code> part is omitted for entries stored without reasoning. Returns <code>"No relevant past knowledge found for: &lt;query&gt;. When in doubt, skip."</code> when the recall is empty, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active (e.g. the hook wasn't registered with <code>robot.on</code>).</p>
 <p>Implementation calls:</p>
-<div class="language-ruby highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="no">Hook</span><span class="o">.</span><span class="n">current_adapter</span><span class="o">.</span><span class="n">recall</span><span class="p">(</span><span class="ss">query</span><span class="p">:</span><span class="w"> </span><span class="n">query</span><span class="p">)</span>
+<div class="language-ruby highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="no">Hook</span><span class="o">.</span><span class="n">current_adapter</span><span class="o">.</span><span class="n">recall</span><span class="p">(</span><span class="ss">query</span><span class="p">:</span><span class="w"> </span><span class="n">query</span><span class="p">,</span><span class="w"> </span><span class="o">**</span><span class="n">filters_for</span><span class="p">(</span><span class="n">category</span><span class="p">,</span><span class="w"> </span><span class="n">stated_only</span><span class="p">))</span>
 </span></code></pre></div>
+<p>The label starts with the entry's number and category, then adds only what is informative: <code>inferred</code> when it was not stated directly, its confidence when rated, and how often it was stated when more than once. For example: <code>[#42 pattern, inferred, confidence 0.6, stated 3 times]</code>.</p>
+<p>Two optional filters are offered to the model: <code>category</code>, and <code>stated_only</code> to leave out inferred memories. When a filtered search finds nothing, the reply suggests trying again without the filter instead of skipping.</p>
 <h3 id="recordknowledge">RecordKnowledge<a class="headerlink" href="#recordknowledge" title="Permanent link">&para;</a></h3>
 <p>Allows the LLM to persist new knowledge during a session.</p>
 <table>
@@ -1428,6 +1517,12 @@ This gem is under active development. APIs may change without notice.</p>
 <td>no</td>
 <td>Numbers of the recalled memories this one replaces</td>
 </tr>
+<tr>
+<td><code>confidence</code></td>
+<td>Number</td>
+<td>no</td>
+<td>How sure the robot is, 0.0 to 1.0</td>
+</tr>
 </tbody>
 </table>
 <p>The first three are required: neither <code>parameter</code> (which defaults to <code>required: true</code>) nor the tool's <code>execute</code> signature declares a default for them. (The <code>'fact'</code> default described in the <a href="#adapter-api">Adapter API</a> applies only when calling <code>Adapter#record</code> directly, not through this tool.)</p>
@@ -1439,7 +1534,7 @@ This gem is under active development. APIs may change without notice.</p>
 </ul>
 <p>Returns <code>"Recorded: &lt;content&gt;"</code> on success (followed by <code>(replaces #42)</code> when it superseded a memory), <code>"Not recorded: &lt;why&gt;"</code> when HTM refuses the write, or <code>"No durable session active on this robot."</code> when no <code>Hook.current_adapter</code> is active.</p>
 <p>Implementation calls:</p>
-<div class="language-ruby highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="ss">reasoning</span><span class="p">:</span><span class="w"> </span><span class="n">reasoning</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="n">category</span><span class="p">,</span><span class="w"> </span><span class="ss">supersedes</span><span class="p">:</span><span class="w"> </span><span class="n">node_ids</span><span class="p">(</span><span class="n">supersedes</span><span class="p">))</span>
+<div class="language-ruby highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">adapter</span><span class="o">.</span><span class="n">record</span><span class="p">(</span><span class="ss">content</span><span class="p">:</span><span class="w"> </span><span class="n">content</span><span class="p">,</span><span class="w"> </span><span class="ss">reasoning</span><span class="p">:</span><span class="w"> </span><span class="n">reasoning</span><span class="p">,</span><span class="w"> </span><span class="ss">category</span><span class="p">:</span><span class="w"> </span><span class="n">category</span><span class="p">,</span><span class="w"> </span><span class="ss">supersedes</span><span class="p">:</span><span class="w"> </span><span class="n">node_ids</span><span class="p">(</span><span class="n">supersedes</span><span class="p">),</span><span class="w"> </span><span class="ss">confidence</span><span class="p">:</span><span class="w"> </span><span class="n">confidence</span><span class="p">)</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="no">Hook</span><span class="o">.</span><span class="n">already_recorded</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">learner</span><span class="o">&amp;.</span><span class="n">learn</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1"># learner = robot || Hook.current_robot</span>
 </span></code></pre></div>
 <p><code>robot.learn</code> adds the content to the robot's in-memory learnings, which <code>robot_lab</code> prepends to the user message on each later <code>run()</code> of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside <code>Robot#run</code> falls back to the robot of the active durable run (<code>Hook.current_robot</code>). The <code>learn</code> call runs inside <code>Hook.already_recorded(content)</code>, so the subsequent <code>on_learn</code> callback does not write the text again and one tool call counts as one statement in HTM.</p>
