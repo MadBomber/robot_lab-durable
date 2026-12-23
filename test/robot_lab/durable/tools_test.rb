@@ -180,25 +180,22 @@ module RobotLab
         ]
         expected = "Relevant past knowledge:\n" \
                    "[#1 preference] Prefers index funds — stated twice\n" \
-                   '[#1 observation] Asked about bonds'
+                   "[#1 observation] Asked about bonds\n\n#{RecallKnowledge::CORRECTION_HINT}"
         assert_equal expected, RecallKnowledge.new.execute(query: 'funds')
       end
 
-      def test_recall_passes_the_filters_it_was_given
-        start_session(robot: @robot)
-        RecallKnowledge.new.execute(query: 'q')
-        assert_empty @adapter.filters
-        RecallKnowledge.new.execute(query: 'q', category: '', stated_only: false)
-        assert_empty @adapter.filters
-        RecallKnowledge.new.execute(query: 'q', category: 'preference', stated_only: true)
-        assert_equal({ category: 'preference', status: %i[asserted extracted] }, @adapter.filters)
+      def test_notes_explain_inferred_entries_only_when_there_are_some
+        tool   = RecallKnowledge.new
+        stated = entry(content: 'c', reasoning: nil, category: :fact)
+        assert_equal RecallKnowledge::CORRECTION_HINT, tool.notes_for([stated])
+        assert_equal "#{RecallKnowledge::INFERRED_NOTE}\n#{RecallKnowledge::CORRECTION_HINT}",
+                     tool.notes_for([stated, stated.with(epistemic_status: :inferred)])
       end
 
-      # "Skip" would be wrong advice: the filter may have hidden the answer.
-      def test_an_empty_filtered_recall_suggests_dropping_the_filter
-        start_session(robot: @robot)
-        assert_equal 'No knowledge matching those filters found for: q. Try again without category or stated_only.',
-                     RecallKnowledge.new.execute(query: 'q', category: 'preference')
+      # Seen with live models: they filter ordinary questions, which hides
+      # corrected facts and everything inferred.
+      def test_the_model_is_offered_no_filters
+        assert_equal %w[query], RecallKnowledge.new.parameters_schema['properties'].keys.map(&:to_s)
       end
 
       def test_recall_reports_a_refused_query

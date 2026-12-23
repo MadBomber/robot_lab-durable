@@ -14,6 +14,7 @@ module RobotLab
       attr_reader explanation: Hash[String, untyped]?
 
       def self.from_node: (Hash[String, untyped] node) -> Entry
+      def direct?: () -> bool
       def label: () -> String
     end
 
@@ -54,9 +55,13 @@ module RobotLab
   end
 
   class RecallKnowledge < Tool
-    def execute: (query: String, ?category: String?, ?stated_only: bool?) -> String
-    def filters_for: (String? category, bool? stated_only) -> Hash[Symbol, untyped]
-    def nothing_found_message: (String query, Hash[Symbol, untyped] filters) -> String
+    CORRECTION_HINT: String
+    INFERRED_NOTE: String
+
+    def execute: (query: String) -> String
+    def notes_for: (Array[Durable::Entry] entries) -> String
+    def no_knowledge_message: (String query) -> String
+    def format_entries: (Array[Durable::Entry] entries) -> String
     def format_entry: (Durable::Entry entry) -> String
   end
 

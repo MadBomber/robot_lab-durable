@@ -6,18 +6,21 @@ module RobotLab
                 'Use after a decision or discussion reveals something worth remembering: ' \
                 'a user preference, a reliable pattern, or a factual insight. ' \
                 'Recorded knowledge persists across future sessions. ' \
-                'To correct something recalled that is wrong or outdated, use category correction and ' \
-                'pass its #number in supersedes, so that it is no longer recalled.'
+                'When something has changed or was wrong, recall it first, then record the new fact with ' \
+                'category correction and the old memory\'s number in supersedes. Without supersedes the ' \
+                'old memory stays and will be recalled again.'
 
     parameter :content,   type: 'string', description: 'The knowledge to record, in plain language (one clear statement)'
     parameter :reasoning, type: 'string',
                       description: 'Why this is worth remembering — the observation or discussion that led to it'
-    parameter :category,  type: 'string', description: 'One of: fact, preference, pattern, correction'
+    parameter :category,  type: 'string', description: 'One of: fact, preference, pattern (a regularity that may not hold), ' \
+                                                       'correction (replaces something recalled)'
     parameter :supersedes, type: 'array', required: false,
                            description: 'Numbers of the recalled memories this one replaces, e.g. ["42"] for [#42 fact]. ' \
                                         'Only use numbers shown by recall, and only for memories that are now wrong'
     parameter :confidence, type: 'number', required: false,
-                           description: 'How sure you are, from 0.0 to 1.0. Leave it out for something you were told directly'
+                           description: 'How sure this is, from 0.0 to 1.0. Give it when it is a guess, an inference or ' \
+                                        'something the user is unsure of. Leave it out when it was stated as certain'
 
     # :reek:TooManyStatements -- linear guard, record, learn, reply; the rescue turns a refusal into the reply.
     def execute(content:, reasoning:, category:, supersedes: nil, confidence: nil)
