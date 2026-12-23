@@ -54,7 +54,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Arguments | Returns | Notes |
 |--------|-----------|---------|-------|
-| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`) | Integer (HTM node_id) | Calls `htm.remember(content, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
+| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`), `gate:` (Symbol, default `:all`) | Integer (HTM node_id) | Calls `htm.remember(content, gate:, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
 | `recall` | `query:` (String, required), `limit:` (Integer, default 20), `strategy:` (Symbol, default `:hybrid`) | `Array<Entry>` | Calls `htm.recall(query, limit:, strategy:, raw: true)`, looks up the recalled nodes' metadata via `metadata_for` (HTM's raw recall rows do not include it), then wraps each result in `Entry.from_node`. |
 | `metadata_for` | `node_ids` (Array of Integer) | `Hash` of node id => metadata Hash | One query: `HTM::Models::Node.where(id: node_ids).select_map(%i[id metadata])`. Returns `{}` without querying when `node_ids` is empty. |
 | `htm` | — | `HTM` instance | Direct access to the underlying HTM object for advanced operations. |
@@ -75,6 +75,23 @@ raw_nodes = adapter.htm.recall("risk tolerance", strategy: :vector, raw: true)
 ```
 
 Use `adapter.htm` when you need HTM operations not exposed through `Adapter`, such as bulk deletion or direct node inspection.
+
+### Write gate
+
+HTM can check content for noise (terminal output, stack traces, bare acknowledgements) and well-known secret formats before storing it. **The check is off unless you turn it on in HTM's configuration**, for example with `HTM_WRITE_GATE__MODE=strict`:
+
+| `write_gate.mode` | Flagged content |
+|-------------------|-----------------|
+| `off` (default) | Stored; nothing is checked. |
+| `warn` | Stored, logged and stamped in the entry's metadata. |
+| `strict` | Not stored. |
+
+In `strict` mode a rejection does not stop the robot's run:
+
+- `RecordKnowledge` returns `Not recorded: <why>` to the model, naming the field that was refused, and the text is not added to the robot's session learnings.
+- A line learned with `robot.learn` stays in the session learnings but is not persisted; the reasons are logged as a warning.
+
+The reasons never quote a secret, only its label (such as `aws_access_key`). `content` is checked for noise and secrets, `reasoning` for secrets only. Your own code can narrow the check for one call with `adapter.record(content:, gate: :secrets)` or turn it off for both fields with `gate: :none`. See HTM's [write gate guide](https://madbomber.github.io/htm/guides/write-gate/).
 
 ---
 

@@ -5,6 +5,9 @@ require 'htm'
 module RobotLab
   module Durable
     class Adapter
+      # What the reasoning is checked for under each gate: secrets, unless none
+      REASONING_SCOPES = { none: :none }.freeze
+
       attr_reader :htm
 
       # @param robot_name [String] name HTM registers this robot under
@@ -63,15 +66,32 @@ module RobotLab
       # @param content [String]
       # @param reasoning [String, nil] Why this is worth remembering
       # @param category [String, Symbol] fact, preference, pattern, correction, or observation
+      # @param gate [Symbol] what HTM's write gate looks for in content: :all,
+      #   :secrets or :none. Reasoning is checked for secrets unless :none.
+      #   For trusted callers; not offered to the robot.
       # @return [Integer] HTM node_id
-      def record(content:, reasoning: nil, category: 'fact')
+      # @raise [HTM::RejectedError] when write_gate.mode is strict and the gate
+      #   flags the content or the reasoning; nothing is stored
+      def record(content:, reasoning: nil, category: 'fact', gate: :all)
         @htm.remember(
           content,
-          metadata: {
-            'reasoning' => reasoning,
-            'category'  => category.to_s
-          }
+          gate:     gate,
+          metadata: HTM::WriteGate.stamped(
+            { 'reasoning' => reasoning, 'category' => category.to_s },
+            screen_reasoning(reasoning, gate)
+          )
         )
+      end
+
+      # Check the reasoning for secrets. HTM's own gate reads only the content,
+      # but the reasoning is stored beside it and handed back on recall.
+      #
+      # @param reasoning [String, nil]
+      # @param gate [Symbol] see #record
+      # @return [HTM::WriteGate::Assessment, nil] set when warn mode let a secret through
+      # @raise [HTM::RejectedError] in strict mode, when the reasoning holds a secret
+      def screen_reasoning(reasoning, gate)
+        HTM::WriteGate.screen(reasoning, scope: REASONING_SCOPES.fetch(gate, :secrets), subject: 'Reasoning')
       end
     end
   end

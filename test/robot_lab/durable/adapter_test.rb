@@ -33,8 +33,8 @@ module RobotLab
         @nodes           = []
       end
 
-      def remember(content, metadata: {})
-        @remembered << { content: content, metadata: metadata }
+      def remember(content, metadata: {}, gate: :all)
+        @remembered << { content: content, metadata: metadata, gate: gate }
         @remembered.size
       end
 
@@ -79,6 +79,13 @@ module RobotLab
         @adapter  = build_adapter
       end
 
+      # Assembled so that secret scanners do not flag this file.
+      def fake_key = %w[AKIA IOSFODNN7EXAMPLE].join
+
+      def with_gate_mode(mode, &)
+        HTM.config.stub(:write_gate_mode, mode) { HTM.stub(:logger, Logger.new(File::NULL), &) }
+      end
+
       def build_adapter(metadata_by_id = {})
         @node_source = FakeNodeSource.new(metadata_by_id)
         adapter = Adapter.allocate
@@ -91,6 +98,36 @@ module RobotLab
         @adapter.record(content: 'Prefer keyword args', reasoning: 'Clearer', category: 'preference')
         assert_equal 1, @fake_htm.remembered.size
         assert_equal 'Prefer keyword args', @fake_htm.remembered.first[:content]
+      end
+
+      def test_record_screens_everything_unless_told_otherwise
+        @adapter.record(content: 'a')
+        @adapter.record(content: 'b', gate: :secrets)
+        assert_equal(%i[all secrets], @fake_htm.remembered.map { |call| call[:gate] })
+      end
+
+      def test_strict_mode_rejects_a_secret_in_the_reasoning
+        error = with_gate_mode(:strict) do
+          assert_raises(HTM::RejectedError) { @adapter.record(content: 'fact', reasoning: "saw #{fake_key}") }
+        end
+        assert_match(/\AReasoning .*aws_access_key/, error.message)
+        refute_includes error.message, fake_key
+        assert_empty @fake_htm.remembered
+      end
+
+      def test_strict_mode_checks_the_reasoning_for_secrets_only
+        with_gate_mode(:strict) { @adapter.record(content: 'fact', reasoning: 'ok') }
+        assert_equal 1, @fake_htm.remembered.size
+      end
+
+      def test_gate_none_skips_the_reasoning_too
+        with_gate_mode(:strict) { @adapter.record(content: 'fact', reasoning: fake_key, gate: :none) }
+        assert_equal 1, @fake_htm.remembered.size
+      end
+
+      def test_warn_mode_stores_and_stamps_a_secret_in_the_reasoning
+        with_gate_mode(:warn) { @adapter.record(content: 'fact', reasoning: fake_key) }
+        assert_equal ['aws_access_key'], @fake_htm.remembered.first[:metadata]['write_gate']['secrets']
       end
 
       def test_record_passes_reasoning_and_category_in_metadata

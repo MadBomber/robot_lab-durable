@@ -23,6 +23,9 @@ module RobotLab
       RobotLab::Durable::Hook.already_recorded(content) { learner&.learn(content) }
 
       "Recorded: #{content}"
+    rescue HTM::RejectedError => e
+      # The message names the field and what was found, but never quotes a secret.
+      "Not recorded: #{e.message}"
     end
 
     # The robot whose session learnings are updated: the tool's own robot

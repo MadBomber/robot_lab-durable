@@ -99,6 +99,18 @@ module RobotLab
         assert_equal 1, @adapter.records.size
       end
 
+      # Rejected text must not reach the session learnings either: they are
+      # prepended to later prompts, and the text may hold a secret.
+      def test_record_reports_a_rejection_and_learns_nothing
+        start_session(robot: @robot)
+        rejection = HTM::RejectedError.new('Reasoning was flagged: contains a secret (aws_access_key); not stored')
+        @adapter.define_singleton_method(:record) { |**| raise rejection }
+        result = RecordKnowledge.new.execute(content: 'c', reasoning: 'r', category: 'fact')
+
+        assert_equal 'Not recorded: Reasoning was flagged: contains a secret (aws_access_key); not stored', result
+        assert_empty @robot.learnings
+      end
+
       def test_learner_prefers_the_tools_own_robot
         other = Learner.new([])
         start_session(robot: other)

@@ -17,7 +17,8 @@ module RobotLab
 
       def initialize: (robot_name: String, ?node_source: untyped) -> void
       def recall: (query: String, ?limit: Integer, ?strategy: Symbol) -> Array[Entry]
-      def record: (content: String, ?reasoning: String?, ?category: String | Symbol) -> Integer
+      def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol) -> Integer
+      def screen_reasoning: (String? reasoning, Symbol gate) -> untyped
       def metadata_for: (Array[Integer] node_ids) -> Hash[Integer, Hash[String, untyped]]
       def node_source: () -> untyped
       def with_metadata: (Hash[String, untyped] node, Hash[Integer, Hash[String, untyped]] metadata) -> Hash[String, untyped]

@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+### Added
+
+- HTM's write gate in `strict` mode no longer breaks a run: `RecordKnowledge` returns `Not recorded: <why>` to the model and learns nothing, and `on_learn` logs the reasons and carries on. `Adapter#record` accepts HTM's `gate:` option. (#9)
+- With the write gate on, `reasoning` is checked for secrets as well. HTM itself checks only the content.
+
 ### Fixed
 
 - **`RecordKnowledge` wrote every fact twice**: once itself and once through `robot.learn` and `on_learn`. HTM 0.3 counts the repeat in `restated_count`, so each fact ranked higher than it should and was protected from archiving. `on_learn` now skips text the tool has just written (new `Hook.already_recorded`). Counts already stored are not corrected. (#8)

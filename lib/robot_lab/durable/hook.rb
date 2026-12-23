@@ -22,6 +22,8 @@ module RobotLab
         # Persist new session learnings to HTM long-term memory.
         # Text RecordKnowledge has just written is skipped: HTM would keep one
         # node, but count the repeat in restated_count and rank it higher.
+        # Text HTM's write gate rejects is logged by reason and not persisted;
+        # the run carries on.
         def on_learn(ctx)
           return unless ctx.stored
           return if ctx.text == Thread.current[:robot_lab_durable_recorded]
@@ -30,6 +32,8 @@ module RobotLab
           return unless adapter
 
           adapter.record(content: ctx.text, category: :observation)
+        rescue HTM::RejectedError => e
+          RobotLab.config.logger.warn("Durable: learning not persisted: #{e.reasons.join('; ')}")
         end
 
         # Run the block with +text+ marked as already written to HTM, so that
