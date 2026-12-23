@@ -22,6 +22,12 @@ module RobotLab
 
       def initialize: (robot_name: String, ?node_source: untyped) -> void
       def recall: (query: String, ?limit: Integer, ?strategy: Symbol, ?category: (String | Symbol)?, ?status: untyped, ?min_confidence: Float?, ?entity: untyped, ?entities: untyped, ?explain: bool) -> Array[Entry]
+      def profile: (untyped entity, **untyped) -> Hash[Symbol, untyped]
+      def profile_context: (untyped entity, ?max_tokens: Integer?, **untyped) -> String
+      def profile_add: (untyped entity, kind: String | Symbol, content: String, **untyped) -> Hash[Symbol, untyped]
+      def profile_edit: (Integer entry_id, **untyped) -> Hash[Symbol, untyped]
+      def profile_remove: (Integer entry_id) -> Hash[Symbol, untyped]
+      def profile_restore: (Integer entry_id) -> Hash[Symbol, untyped]
       def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol, ?supersedes: (Integer | Array[Integer])?, ?reason: String?, ?confidence: Float?, ?evidence: (Integer | Array[Integer])?) -> Integer
       def screen_reasoning: (String? reasoning, Symbol gate) -> untyped
       def metadata_for: (Array[Integer] node_ids) -> Hash[Integer, Hash[String, untyped]]
@@ -29,7 +35,16 @@ module RobotLab
       def with_metadata: (Hash[String, untyped] node, Hash[Integer, Hash[String, untyped]] metadata) -> Hash[String, untyped]
     end
 
+    class ProfilePrompt
+      def initialize: (untyped chat, String text) -> void
+      def during: [T] () { () -> T } -> T
+      def add: () -> void
+      def remove: () -> void
+    end
+
     class Hook < RobotLab::Hook
+      def self.around_llm_generation: (untyped ctx) { () -> untyped } -> untyped
+      def self.profile_text: ((String | Integer)? entity, Integer? max_tokens) -> String
       def self.around_run: (untyped ctx) { () -> untyped } -> untyped
       def self.on_learn: (untyped ctx) -> void
       def self.already_recorded: [T] (String text) { () -> T } -> T

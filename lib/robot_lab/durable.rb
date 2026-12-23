@@ -11,6 +11,7 @@ module RobotLab
 end
 
 if defined?(RobotLab::Hook)
+  require_relative 'durable/profile_prompt'
   require_relative 'durable/hook'
 end
 

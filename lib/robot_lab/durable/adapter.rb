@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
+require 'forwardable'
 require 'htm'
 
 module RobotLab
   module Durable
     class Adapter
+      extend Forwardable
+
       # What the reasoning is checked for under each gate: secrets, unless none
       REASONING_SCOPES = { none: :none }.freeze
 
@@ -13,6 +16,10 @@ module RobotLab
       CATEGORY_STATUS = { 'observation' => :inferred, 'pattern' => :inferred }.freeze
 
       attr_reader :htm
+
+      # Entity profiles, passed straight to HTM. A write that breaks a rule
+      # raises HTM::ProfileError, whose +reason+ says which.
+      def_delegators :@htm, :profile, :profile_context, :profile_add, :profile_edit, :profile_remove, :profile_restore
 
       # @param robot_name [String] name HTM registers this robot under
       # @param node_source [#where, nil] model used to look up node metadata;
