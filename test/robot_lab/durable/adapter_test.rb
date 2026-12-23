@@ -24,7 +24,7 @@ module RobotLab
         }
       end
 
-      attr_reader :remembered, :last_recall_args
+      attr_reader :remembered, :last_recall_args, :last_filters
 
       def initialize(robot_name:)
         @robot_name      = robot_name
@@ -33,13 +33,14 @@ module RobotLab
         @nodes           = []
       end
 
-      def remember(content, metadata: {}, gate: :all, supersedes: nil, reason: nil)
-        @remembered << { content: content, metadata: metadata, gate: gate, supersedes: supersedes, reason: reason }
+      def remember(content, metadata: {}, **)
+        @remembered << { content: content, metadata: metadata, ** }
         @remembered.size
       end
 
-      def recall(query, limit: 20, strategy: :hybrid, raw: false, **)
+      def recall(query, limit: 20, strategy: :hybrid, raw: false, **filters)
         @last_recall_args = { query: query, limit: limit, strategy: strategy, raw: raw }
+        @last_filters     = filters
         @nodes
       end
 
@@ -115,6 +116,33 @@ module RobotLab
           assert_raises(HTM::RejectedError) { @adapter.record(content: 'new', reasoning: 'r', supersedes: 42, reason: fake_key) }
         end
         assert_empty @fake_htm.remembered
+      end
+
+      def test_record_derives_the_status_from_the_category
+        %w[fact preference correction observation pattern other].each { |category| @adapter.record(content: 'c', category: category) }
+        assert_equal(%i[asserted asserted asserted inferred inferred asserted], @fake_htm.remembered.map { |call| call[:status] })
+      end
+
+      def test_record_passes_confidence_and_evidence
+        @adapter.record(content: 'c', confidence: 0.6, evidence: [7])
+        assert_equal [0.6, [7]], @fake_htm.remembered.first.values_at(:confidence, :evidence)
+      end
+
+      def test_recall_filters_by_category_through_the_metadata
+        @adapter.recall(query: 'q', category: :preference)
+        assert_equal({ 'category' => 'preference' }, @fake_htm.last_filters[:metadata])
+      end
+
+      def test_recall_passes_the_other_filters_on
+        @adapter.recall(query: 'q', status: :asserted, min_confidence: 0.8, entity: 'Alice', entities: ['Bob'], explain: true)
+        expected = { metadata: {}, status: :asserted, min_confidence: 0.8, entity: 'Alice', entities: ['Bob'], explain: true }
+        assert_equal expected, @fake_htm.last_filters
+      end
+
+      # HTM returns retired memories as ordinary rows then, and an Entry could
+      # not tell them from current ones.
+      def test_recall_does_not_accept_include_history
+        assert_raises(ArgumentError) { @adapter.recall(query: 'q', include_history: true) }
       end
 
       def test_record_screens_everything_unless_told_otherwise

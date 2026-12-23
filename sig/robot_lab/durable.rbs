@@ -8,16 +8,21 @@ module RobotLab
       attr_reader reasoning: String?
       attr_reader category: Symbol
       attr_reader created_at: Time
+      attr_reader restated_count: Integer
+      attr_reader epistemic_status: Symbol
+      attr_reader confidence: Float?
+      attr_reader explanation: Hash[String, untyped]?
 
       def self.from_node: (Hash[String, untyped] node) -> Entry
+      def label: () -> String
     end
 
     class Adapter
       attr_reader htm: untyped
 
       def initialize: (robot_name: String, ?node_source: untyped) -> void
-      def recall: (query: String, ?limit: Integer, ?strategy: Symbol) -> Array[Entry]
-      def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol, ?supersedes: (Integer | Array[Integer])?, ?reason: String?) -> Integer
+      def recall: (query: String, ?limit: Integer, ?strategy: Symbol, ?category: (String | Symbol)?, ?status: untyped, ?min_confidence: Float?, ?entity: untyped, ?entities: untyped, ?explain: bool) -> Array[Entry]
+      def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol, ?supersedes: (Integer | Array[Integer])?, ?reason: String?, ?confidence: Float?, ?evidence: (Integer | Array[Integer])?) -> Integer
       def screen_reasoning: (String? reasoning, Symbol gate) -> untyped
       def metadata_for: (Array[Integer] node_ids) -> Hash[Integer, Hash[String, untyped]]
       def node_source: () -> untyped
@@ -34,12 +39,14 @@ module RobotLab
   end
 
   class RecallKnowledge < Tool
-    def execute: (query: String) -> String
+    def execute: (query: String, ?category: String?, ?stated_only: bool?) -> String
+    def filters_for: (String? category, bool? stated_only) -> Hash[Symbol, untyped]
+    def nothing_found_message: (String query, Hash[Symbol, untyped] filters) -> String
     def format_entry: (Durable::Entry entry) -> String
   end
 
   class RecordKnowledge < Tool
-    def execute: (content: String, reasoning: String, category: String, ?supersedes: untyped) -> String
+    def execute: (content: String, reasoning: String, category: String, ?supersedes: untyped, ?confidence: Float?) -> String
     def node_ids: (untyped supersedes) -> Array[Integer | String]
     def node_id: (String text) -> (Integer | String)
     def replaced_note: (Array[Integer] ids) -> String

@@ -7,7 +7,7 @@ module RobotLab
     class ToolsTest < Minitest::Test
       # Adapter double — no PostgreSQL required.
       class RecordingAdapter
-        attr_reader :records, :queries, :superseded
+        attr_reader :records, :queries, :superseded, :confidence, :filters
         attr_accessor :entries
 
         def initialize
@@ -16,14 +16,16 @@ module RobotLab
           @entries = []
         end
 
-        def record(content:, reasoning: nil, category: 'fact', supersedes: nil)
+        def record(content:, reasoning: nil, category: 'fact', supersedes: nil, confidence: nil)
           @superseded = supersedes
+          @confidence = confidence
           @records << { content: content, reasoning: reasoning, category: category.to_s }
           @records.size
         end
 
-        def recall(query:, **)
+        def recall(query:, **filters)
           @queries << query
+          @filters = filters
           @entries
         end
       end
@@ -140,6 +142,12 @@ module RobotLab
         assert_equal ['the old one'], RecordKnowledge.new.node_ids('the old one')
       end
 
+      def test_record_passes_the_confidence
+        start_session(robot: @robot)
+        RecordKnowledge.new.execute(content: 'c', reasoning: 'r', category: 'pattern', confidence: 0.6)
+        assert_in_delta 0.6, @adapter.confidence
+      end
+
       def test_learner_prefers_the_tools_own_robot
         other = Learner.new([])
         start_session(robot: other)
@@ -174,6 +182,29 @@ module RobotLab
                    "[#1 preference] Prefers index funds — stated twice\n" \
                    '[#1 observation] Asked about bonds'
         assert_equal expected, RecallKnowledge.new.execute(query: 'funds')
+      end
+
+      def test_recall_passes_the_filters_it_was_given
+        start_session(robot: @robot)
+        RecallKnowledge.new.execute(query: 'q')
+        assert_empty @adapter.filters
+        RecallKnowledge.new.execute(query: 'q', category: '', stated_only: false)
+        assert_empty @adapter.filters
+        RecallKnowledge.new.execute(query: 'q', category: 'preference', stated_only: true)
+        assert_equal({ category: 'preference', status: %i[asserted extracted] }, @adapter.filters)
+      end
+
+      # "Skip" would be wrong advice: the filter may have hidden the answer.
+      def test_an_empty_filtered_recall_suggests_dropping_the_filter
+        start_session(robot: @robot)
+        assert_equal 'No knowledge matching those filters found for: q. Try again without category or stated_only.',
+                     RecallKnowledge.new.execute(query: 'q', category: 'preference')
+      end
+
+      def test_recall_reports_a_refused_query
+        start_session(robot: @robot)
+        @adapter.define_singleton_method(:recall) { |**| raise HTM::ValidationError, 'Query cannot be empty' }
+        assert_equal 'Could not recall: Query cannot be empty', RecallKnowledge.new.execute(query: '')
       end
 
       def test_format_entry_omits_blank_reasoning

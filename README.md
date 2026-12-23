@@ -69,8 +69,8 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Description |
 |--------|-------------|
-| `record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning)` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
-| `recall(query:, limit: 20, strategy: :hybrid)` | Searches stored memory and returns an array of `Entry` objects. HTM's recall rows carry no metadata, so `reasoning` and `category` are fetched with one extra lookup of the recalled node ids. |
+| `record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning, confidence: nil, evidence: nil)` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
+| `recall(query:, limit: 20, strategy: :hybrid, category: nil, status: nil, min_confidence: nil, entity: nil, entities: nil, explain: false)` | Searches stored memory and returns an array of `Entry` objects. HTM's recall rows carry no metadata, so `reasoning` and `category` are fetched with one extra lookup of the recalled node ids. |
 | `htm` | Direct access to the underlying `HTM` instance for advanced use. |
 
 ### Entry
@@ -84,16 +84,26 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 | `reasoning` | String / nil | Optional rationale recorded at write time |
 | `category` | Symbol | `:fact`, `:observation`, or any custom value |
 | `created_at` | Time | When the entry was first stored — passed through unchanged from the HTM node |
+| `restated_count` | Integer | How many times the content was recorded |
+| `epistemic_status` | Symbol | How it is known: `:asserted`, `:extracted`, `:inferred` or `:hypothesis` |
+| `confidence` | Float / nil | 0.0 to 1.0, or nil when unrated |
+| `explanation` | Hash / nil | HTM's account of the ranking, when recalled with `explain: true` |
 
 ## Tools
 
 ### RecallKnowledge
 
-Calls `Hook.current_adapter.recall(query:)` with the query text provided by the LLM and returns formatted entries (`[#id category] content — reasoning`; the reasoning part is omitted when none was stored). Uses the `:hybrid` strategy by default.
+Calls `Hook.current_adapter.recall(query:)` with the query text provided by the LLM and returns formatted entries (`[label] content — reasoning`; the reasoning part is omitted when none was stored). Uses the `:hybrid` strategy by default.
+
+The label starts with the entry's number and category, then adds only what is informative: `inferred` when it was not stated directly, its confidence when rated, and how often it was stated when more than once. For example: `[#42 pattern, inferred, confidence 0.6, stated 3 times]`.
+
+Two optional filters are offered to the model: `category`, and `stated_only` to leave out inferred memories. When a filtered search finds nothing, the reply suggests trying again without the filter instead of skipping.
 
 ### RecordKnowledge
 
 Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own: robot_lab (0.6.3+) binds it at the start of each run, whether `RobotLab::RecordKnowledge` was attached as a bare class or an instance. A tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). The `learn` call does not write the text to HTM again, so one tool call counts as one statement.
+
+The optional `confidence` (0.0 to 1.0) says how sure the robot is. How HTM regards a new memory follows from its category: `observation` (what `robot.learn` persists) and `pattern` are recorded as inferred, everything else as stated directly. The first write decides, so memories stored before this version stay marked as stated.
 
 #### Correcting a memory
 

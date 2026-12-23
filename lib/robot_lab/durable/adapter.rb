@@ -8,6 +8,10 @@ module RobotLab
       # What the reasoning is checked for under each gate: secrets, unless none
       REASONING_SCOPES = { none: :none }.freeze
 
+      # How HTM should regard a memory of each category (default: asserted, that
+      # is, stated directly). Applies to new memories only.
+      CATEGORY_STATUS = { 'observation' => :inferred, 'pattern' => :inferred }.freeze
+
       attr_reader :htm
 
       # @param robot_name [String] name HTM registers this robot under
@@ -23,9 +27,26 @@ module RobotLab
       # @param query [String] Natural-language search string
       # @param limit [Integer] Maximum number of results
       # @param strategy [Symbol] :vector, :fulltext, or :hybrid
+      # @param category [String, Symbol, nil] only memories recorded in this category
+      # @param status [Symbol, Array<Symbol>, nil] only memories known this way:
+      #   :asserted, :extracted, :inferred or :hypothesis
+      # @param min_confidence [Float, nil] unrated memories count as 1.0
+      # @param entity [String, nil] only memories that mention this entity; needs
+      #   entity extraction, which HTM leaves off by default
+      # @param entities [Array<String>, nil] as entity, for any of several
+      # @param explain [Boolean] fill Entry#explanation with HTM's account of the ranking
       # @return [Array<Entry>]
-      def recall(query:, limit: 20, strategy: :hybrid)
-        nodes    = @htm.recall(query, limit: limit, strategy: strategy, raw: true)
+      # @raise [HTM::ValidationError] for an invalid filter value
+      #
+      # Not every HTM#recall option is offered: with include_history, for one,
+      # retired memories would come back looking current.
+      #
+      # :reek:LongParameterList :reek:BooleanParameter -- optional filters passed through to HTM#recall.
+      def recall(query:, limit: 20, strategy: :hybrid, category: nil, status: nil, min_confidence: nil,
+                 entity: nil, entities: nil, explain: false)
+        nodes    = @htm.recall(query, limit: limit, strategy: strategy, raw: true,
+                                      metadata: { 'category' => category&.to_s }.compact, status: status,
+                                      min_confidence: min_confidence, entity: entity, entities: entities, explain: explain)
         metadata = metadata_for(nodes.reject { |node| node['metadata'] }.map { |node| node['id'] })
         nodes.map { |node| Entry.from_node(with_metadata(node, metadata)) }
       end
@@ -66,6 +87,9 @@ module RobotLab
       # @param content [String]
       # @param reasoning [String, nil] Why this is worth remembering
       # @param category [String, Symbol] fact, preference, pattern, correction, or observation
+      #   (also sets how HTM regards the memory, see CATEGORY_STATUS)
+      # @param confidence [Float, nil] how sure the author is, 0.0 to 1.0
+      # @param evidence [Integer, Array<Integer>, nil] memories this one rests on
       # @param gate [Symbol] what HTM's write gate looks for in content: :all,
       #   :secrets or :none. Reasoning is checked for secrets unless :none.
       #   For trusted callers; not offered to the robot.
@@ -73,18 +97,22 @@ module RobotLab
       #   replaces: HTM retires them in the same transaction
       # @param reason [String, nil] why they are wrong now (default: reasoning)
       # @return [Integer] HTM node_id
-      # @raise [HTM::ValidationError] when a superseded id is not an active memory;
-      #   nothing is stored
+      # @raise [HTM::ValidationError] when a superseded id is not an active memory, an
+      #   evidence id is unknown or the confidence is invalid; nothing is stored
       # @raise [HTM::RejectedError] when write_gate.mode is strict and the gate
       #   flags the content or the reasoning; nothing is stored
       #
       # :reek:LongParameterList -- optional keywords passed through to HTM#remember.
-      def record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning)
+      def record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning,
+                 confidence: nil, evidence: nil)
         @htm.remember(
           content,
           gate:       gate,
           supersedes: supersedes,
           reason:     reason,
+          status:     CATEGORY_STATUS.fetch(category.to_s, :asserted),
+          confidence: confidence,
+          evidence:   evidence,
           metadata:   HTM::WriteGate.stamped(
             { 'reasoning' => reasoning, 'category' => category.to_s },
             screen_reasoning([reasoning, reason].compact.uniq.join("\n"), gate)

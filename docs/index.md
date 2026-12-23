@@ -54,10 +54,23 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Arguments | Returns | Notes |
 |--------|-----------|---------|-------|
-| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`), `gate:` (Symbol, default `:all`), `supersedes:` (Integer or Array, optional), `reason:` (String, default `reasoning`) | Integer (HTM node_id) | Calls `htm.remember(content, gate:, supersedes:, reason:, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
-| `recall` | `query:` (String, required), `limit:` (Integer, default 20), `strategy:` (Symbol, default `:hybrid`) | `Array<Entry>` | Calls `htm.recall(query, limit:, strategy:, raw: true)`, looks up the recalled nodes' metadata via `metadata_for` (HTM's raw recall rows do not include it), then wraps each result in `Entry.from_node`. |
+| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`), `gate:` (Symbol, default `:all`), `supersedes:` (Integer or Array, optional), `reason:` (String, default `reasoning`), `confidence:` (Float, optional), `evidence:` (node id or ids, optional) | Integer (HTM node_id) | Calls `htm.remember(content, gate:, supersedes:, reason:, status:, confidence:, evidence:, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
+| `recall` | `query:` (String, required), `limit:` (Integer, default 20), `strategy:` (Symbol, default `:hybrid`), and the filters below | `Array<Entry>` | Calls `htm.recall(query, limit:, strategy:, raw: true)`, looks up the recalled nodes' metadata via `metadata_for` (HTM's raw recall rows do not include it), then wraps each result in `Entry.from_node`. |
 | `metadata_for` | `node_ids` (Array of Integer) | `Hash` of node id => metadata Hash | One query: `HTM::Models::Node.where(id: node_ids).select_map(%i[id metadata])`. Returns `{}` without querying when `node_ids` is empty. |
 | `htm` | — | `HTM` instance | Direct access to the underlying HTM object for advanced operations. |
+
+### Recall filters
+
+| Filter | Keeps |
+|--------|-------|
+| `category:` | Memories recorded in this category |
+| `status:` | Memories known this way: `:asserted`, `:extracted`, `:inferred`, `:hypothesis`, or several |
+| `min_confidence:` | Memories at least this confident; unrated ones count as 1.0 |
+| `entity:`, `entities:` | Memories that mention the entity, or any of several. Needs HTM's entity extraction, which is off by default; without it nothing matches |
+
+`explain: true` fills `Entry#explanation` with which searches found the entry and why it ranked where it did.
+
+How HTM regards a new memory follows from its category: `observation` (what `robot.learn` persists) and `pattern` are recorded as inferred, everything else as stated directly. The first write decides, so memories stored before this version stay marked as stated.
 
 ### Accessing the current adapter
 
@@ -106,6 +119,10 @@ The reasons never quote a secret, only its label (such as `aws_access_key`). `co
 | `reasoning` | String / nil | Optional rationale recorded at write time (by the first write of that content) | `node['metadata']['reasoning']` |
 | `category` | Symbol | Category of knowledge (e.g. `:fact`, `:observation`) | `(node['metadata']['category'] || 'fact').to_sym` |
 | `created_at` | Time | Timestamp exactly as returned by HTM (a `Time` from the PostgreSQL `created_at` column) — `Entry` passes it through without parsing or converting it | `node['created_at']` |
+| `restated_count` | Integer | How many times the content was recorded | `node['restated_count']` |
+| `epistemic_status` | Symbol | How it is known: `:asserted`, `:extracted`, `:inferred` or `:hypothesis` | `node['epistemic_status']` |
+| `confidence` | Float / nil | 0.0 to 1.0, or nil when unrated | `node['confidence']` |
+| `explanation` | Hash / nil | HTM's account of the ranking, when recalled with `explain: true` | `node['explain']` |
 
 ---
 
@@ -156,16 +173,22 @@ Allows the LLM to query the robot's durable memory store.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `query` | String | yes | Natural-language description of the decision you are about to make |
+| `category` | String | no | Only memories recorded in this category |
+| `stated_only` | Boolean | no | `true` leaves out inferred memories |
 
 `limit` and `strategy` are not exposed as tool parameters — the tool always calls `adapter.recall` with its defaults (`limit: 20`, `strategy: :hybrid`). Use `Hook.current_adapter` directly (see [Adapter API](#adapter-api)) if you need to control those.
 
-Returns formatted text entries (`"[#id category] content — reasoning"`, one per line, prefixed with `"Relevant past knowledge:"`) when matches are found; the `" — reasoning"` part is omitted for entries stored without reasoning. Returns `"No relevant past knowledge found for: <query>. When in doubt, skip."` when the recall is empty, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active (e.g. the hook wasn't registered with `robot.on`).
+Returns formatted text entries (`"[label] content — reasoning"`, one per line, prefixed with `"Relevant past knowledge:"`) when matches are found; the `" — reasoning"` part is omitted for entries stored without reasoning. Returns `"No relevant past knowledge found for: <query>. When in doubt, skip."` when the recall is empty, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active (e.g. the hook wasn't registered with `robot.on`).
 
 Implementation calls:
 
 ```ruby
-Hook.current_adapter.recall(query: query)
+Hook.current_adapter.recall(query: query, **filters_for(category, stated_only))
 ```
+
+The label starts with the entry's number and category, then adds only what is informative: `inferred` when it was not stated directly, its confidence when rated, and how often it was stated when more than once. For example: `[#42 pattern, inferred, confidence 0.6, stated 3 times]`.
+
+Two optional filters are offered to the model: `category`, and `stated_only` to leave out inferred memories. When a filtered search finds nothing, the reply suggests trying again without the filter instead of skipping.
 
 ### RecordKnowledge
 
@@ -177,6 +200,7 @@ Allows the LLM to persist new knowledge during a session.
 | `reasoning` | String | yes | Rationale or context for why this is being stored |
 | `category` | String | yes | One of: fact, preference, pattern, correction |
 | `supersedes` | Array of String | no | Numbers of the recalled memories this one replaces |
+| `confidence` | Number | no | How sure the robot is, 0.0 to 1.0 |
 
 The first three are required: neither `parameter` (which defaults to `required: true`) nor the tool's `execute` signature declares a default for them. (The `'fact'` default described in the [Adapter API](#adapter-api) applies only when calling `Adapter#record` directly, not through this tool.)
 
@@ -191,7 +215,7 @@ Returns `"Recorded: <content>"` on success (followed by `(replaces #42)` when it
 Implementation calls:
 
 ```ruby
-adapter.record(content: content, reasoning: reasoning, category: category, supersedes: node_ids(supersedes))
+adapter.record(content: content, reasoning: reasoning, category: category, supersedes: node_ids(supersedes), confidence: confidence)
 Hook.already_recorded(content) { learner&.learn(content) }   # learner = robot || Hook.current_robot
 ```
 
