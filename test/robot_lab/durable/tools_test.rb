@@ -7,7 +7,7 @@ module RobotLab
     class ToolsTest < Minitest::Test
       # Adapter double — no PostgreSQL required.
       class RecordingAdapter
-        attr_reader :records, :queries
+        attr_reader :records, :queries, :superseded
         attr_accessor :entries
 
         def initialize
@@ -16,7 +16,8 @@ module RobotLab
           @entries = []
         end
 
-        def record(content:, reasoning: nil, category: 'fact')
+        def record(content:, reasoning: nil, category: 'fact', supersedes: nil)
+          @superseded = supersedes
           @records << { content: content, reasoning: reasoning, category: category.to_s }
           @records.size
         end
@@ -111,6 +112,34 @@ module RobotLab
         assert_empty @robot.learnings
       end
 
+      def test_record_supersedes_the_named_memories
+        start_session(robot: @robot)
+        result = RecordKnowledge.new.execute(content: 'new', reasoning: 'r', category: 'correction', supersedes: ['#42', 57])
+        assert_equal [42, 57], @adapter.superseded
+        assert_equal 'Recorded: new (replaces #42, #57)', result
+      end
+
+      def test_record_reports_an_id_that_cannot_be_superseded_and_learns_nothing
+        start_session(robot: @robot)
+        @adapter.define_singleton_method(:record) { |**| raise HTM::ValidationError, 'supersedes: no active node 99' }
+        result = RecordKnowledge.new.execute(content: 'new', reasoning: 'r', category: 'correction', supersedes: [99])
+        assert_equal 'Not recorded: supersedes: no active node 99', result
+        assert_empty @robot.learnings
+      end
+
+      def test_node_ids_accepts_what_models_send
+        tool = RecordKnowledge.new
+        [nil, '', []].each { |blank| assert_empty tool.node_ids(blank) }
+        ['#42', '42', 42, ['#42']].each { |one| assert_equal [42], tool.node_ids(one) }
+        assert_equal [42, 57], tool.node_ids('#42, #57')
+      end
+
+      # Anything else is passed on, so HTM refuses it: silently dropping a bad
+      # id would record the correction and leave the wrong memory active.
+      def test_node_ids_keeps_what_it_cannot_read
+        assert_equal ['the old one'], RecordKnowledge.new.node_ids('the old one')
+      end
+
       def test_learner_prefers_the_tools_own_robot
         other = Learner.new([])
         start_session(robot: other)
@@ -142,15 +171,15 @@ module RobotLab
           entry(content: 'Asked about bonds',   reasoning: nil,            category: :observation)
         ]
         expected = "Relevant past knowledge:\n" \
-                   "[preference] Prefers index funds — stated twice\n" \
-                   '[observation] Asked about bonds'
+                   "[#1 preference] Prefers index funds — stated twice\n" \
+                   '[#1 observation] Asked about bonds'
         assert_equal expected, RecallKnowledge.new.execute(query: 'funds')
       end
 
       def test_format_entry_omits_blank_reasoning
         tool = RecallKnowledge.new
-        assert_equal '[fact] c',     tool.format_entry(entry(content: 'c', reasoning: '', category: :fact))
-        assert_equal '[fact] c — r', tool.format_entry(entry(content: 'c', reasoning: 'r', category: :fact))
+        assert_equal '[#1 fact] c',     tool.format_entry(entry(content: 'c', reasoning: '', category: :fact))
+        assert_equal '[#1 fact] c — r', tool.format_entry(entry(content: 'c', reasoning: 'r', category: :fact))
       end
 
       private

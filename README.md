@@ -69,7 +69,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Description |
 |--------|-------------|
-| `record(content:, reasoning: nil, category: 'fact', gate: :all)` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
+| `record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning)` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
 | `recall(query:, limit: 20, strategy: :hybrid)` | Searches stored memory and returns an array of `Entry` objects. HTM's recall rows carry no metadata, so `reasoning` and `category` are fetched with one extra lookup of the recalled node ids. |
 | `htm` | Direct access to the underlying `HTM` instance for advanced use. |
 
@@ -89,11 +89,19 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 ### RecallKnowledge
 
-Calls `Hook.current_adapter.recall(query:)` with the query text provided by the LLM and returns formatted entries (`[category] content — reasoning`; the reasoning part is omitted when none was stored). Uses the `:hybrid` strategy by default.
+Calls `Hook.current_adapter.recall(query:)` with the query text provided by the LLM and returns formatted entries (`[#id category] content — reasoning`; the reasoning part is omitted when none was stored). Uses the `:hybrid` strategy by default.
 
 ### RecordKnowledge
 
 Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own: robot_lab (0.6.3+) binds it at the start of each run, whether `RobotLab::RecordKnowledge` was attached as a bare class or an instance. A tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). The `learn` call does not write the text to HTM again, so one tool call counts as one statement.
+
+#### Correcting a memory
+
+To correct a memory, the robot passes its number from the recall output in `supersedes`, normally with `category: correction`. For example, `supersedes: ["42"]` replaces the entry shown as `[#42 fact]`. HTM stores the correction and retires the old memory in one transaction, so the old one is no longer recalled. It is not erased: it stays in HTM's [timeline](https://madbomber.github.io/htm/guides/timeline/), with the reasoning as the reason for the change.
+
+- If a number is not an active memory, nothing is stored and the tool returns `Not recorded: supersedes: no active node <id>`.
+- HTM's memory is shared, so a robot can retire a memory that another robot recorded.
+- The old text stays in the session learnings of a robot that learned it earlier in the same session; `robot_lab` has no call to remove one.
 
 ## Write gate
 

@@ -54,7 +54,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Arguments | Returns | Notes |
 |--------|-----------|---------|-------|
-| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`), `gate:` (Symbol, default `:all`) | Integer (HTM node_id) | Calls `htm.remember(content, gate:, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
+| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`), `gate:` (Symbol, default `:all`), `supersedes:` (Integer or Array, optional), `reason:` (String, default `reasoning`) | Integer (HTM node_id) | Calls `htm.remember(content, gate:, supersedes:, reason:, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
 | `recall` | `query:` (String, required), `limit:` (Integer, default 20), `strategy:` (Symbol, default `:hybrid`) | `Array<Entry>` | Calls `htm.recall(query, limit:, strategy:, raw: true)`, looks up the recalled nodes' metadata via `metadata_for` (HTM's raw recall rows do not include it), then wraps each result in `Entry.from_node`. |
 | `metadata_for` | `node_ids` (Array of Integer) | `Hash` of node id => metadata Hash | One query: `HTM::Models::Node.where(id: node_ids).select_map(%i[id metadata])`. Returns `{}` without querying when `node_ids` is empty. |
 | `htm` | — | `HTM` instance | Direct access to the underlying HTM object for advanced operations. |
@@ -159,7 +159,7 @@ Allows the LLM to query the robot's durable memory store.
 
 `limit` and `strategy` are not exposed as tool parameters — the tool always calls `adapter.recall` with its defaults (`limit: 20`, `strategy: :hybrid`). Use `Hook.current_adapter` directly (see [Adapter API](#adapter-api)) if you need to control those.
 
-Returns formatted text entries (`"[category] content — reasoning"`, one per line, prefixed with `"Relevant past knowledge:"`) when matches are found; the `" — reasoning"` part is omitted for entries stored without reasoning. Returns `"No relevant past knowledge found for: <query>. When in doubt, skip."` when the recall is empty, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active (e.g. the hook wasn't registered with `robot.on`).
+Returns formatted text entries (`"[#id category] content — reasoning"`, one per line, prefixed with `"Relevant past knowledge:"`) when matches are found; the `" — reasoning"` part is omitted for entries stored without reasoning. Returns `"No relevant past knowledge found for: <query>. When in doubt, skip."` when the recall is empty, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active (e.g. the hook wasn't registered with `robot.on`).
 
 Implementation calls:
 
@@ -176,15 +176,22 @@ Allows the LLM to persist new knowledge during a session.
 | `content` | String | yes | The knowledge text to store |
 | `reasoning` | String | yes | Rationale or context for why this is being stored |
 | `category` | String | yes | One of: fact, preference, pattern, correction |
+| `supersedes` | Array of String | no | Numbers of the recalled memories this one replaces |
 
-All three are required — neither `parameter` (which defaults to `required: true`) nor the tool's `execute(content:, reasoning:, category:)` signature declares a default. (The `'fact'` default described in the [Adapter API](#adapter-api) applies only when calling `Adapter#record` directly, not through this tool.)
+The first three are required: neither `parameter` (which defaults to `required: true`) nor the tool's `execute` signature declares a default for them. (The `'fact'` default described in the [Adapter API](#adapter-api) applies only when calling `Adapter#record` directly, not through this tool.)
 
-Returns `"Recorded: <content>"` on success, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active.
+To correct a memory, the robot passes its number from the recall output in `supersedes`, normally with `category: correction`. For example, `supersedes: ["42"]` replaces the entry shown as `[#42 fact]`. HTM stores the correction and retires the old memory in one transaction, so the old one is no longer recalled. It is not erased: it stays in HTM's [timeline](https://madbomber.github.io/htm/guides/timeline/), with the reasoning as the reason for the change.
+
+- If a number is not an active memory, nothing is stored and the tool returns `Not recorded: supersedes: no active node <id>`.
+- HTM's memory is shared, so a robot can retire a memory that another robot recorded.
+- The old text stays in the session learnings of a robot that learned it earlier in the same session; `robot_lab` has no call to remove one.
+
+Returns `"Recorded: <content>"` on success (followed by `(replaces #42)` when it superseded a memory), `"Not recorded: <why>"` when HTM refuses the write, or `"No durable session active on this robot."` when no `Hook.current_adapter` is active.
 
 Implementation calls:
 
 ```ruby
-adapter.record(content: content, reasoning: reasoning, category: category)
+adapter.record(content: content, reasoning: reasoning, category: category, supersedes: node_ids(supersedes))
 Hook.already_recorded(content) { learner&.learn(content) }   # learner = robot || Hook.current_robot
 ```
 

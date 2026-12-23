@@ -19,7 +19,7 @@ All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robo
 
 **`Adapter`** (`durable/adapter.rb`) — Wraps an `HTM` instance for one robot. Two operations:
 - `recall(query:, limit:, strategy:)` — calls `htm.recall` and maps nodes to `Entry` structs. Strategies: `:vector`, `:fulltext`, `:hybrid` (default). HTM's raw recall rows carry no metadata, so `metadata_for(node_ids)` fetches it in one `HTM::Models::Node` query (the model is injectable via `node_source:` for tests)
-- `record(content:, reasoning:, category:, gate:)` — calls `htm.remember` with metadata hash. `gate:` is for trusted callers; do not expose it through `RecordKnowledge`
+- `record(content:, reasoning:, category:, gate:, supersedes:, reason:)` — calls `htm.remember` with metadata hash. `gate:` is for trusted callers; do not expose it through `RecordKnowledge`
 
 **`Entry`** (`durable/entry.rb`) — `Data.define(:node_id, :content, :reasoning, :category, :created_at)`. Immutable value object. `category` is always a Symbol. Built via `Entry.from_node(node)` from raw HTM node hashes.
 
@@ -29,7 +29,7 @@ All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robo
 
 **`RecallKnowledge`** (`recall_knowledge.rb`) — `RobotLab::Tool` subclass. Takes a `query` param, calls `Hook.current_adapter.recall`, formats results for the LLM. Returns "No relevant past knowledge found" when empty — instructs the robot to skip rather than guess.
 
-**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` params. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot (robot_lab ≥ 0.6.3 binds it at the start of each run, even for a tool attached as a bare class) or, for a tool executed outside `Robot#run`, `Hook.current_robot`. The `learn` call is wrapped in `Hook.already_recorded(content)` so `on_learn` does not write the text a second time, which would raise HTM's `restated_count`.
+**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` and optional `supersedes` params. `supersedes` takes the `#id`s printed by `RecallKnowledge`; HTM retires those memories. Any `HTM::ValidationError` comes back as `Not recorded: <message>`. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot (robot_lab ≥ 0.6.3 binds it at the start of each run, even for a tool attached as a bare class) or, for a tool executed outside `Robot#run`, `Hook.current_robot`. The `learn` call is wrapped in `Hook.already_recorded(content)` so `on_learn` does not write the text a second time, which would raise HTM's `restated_count`.
 
 ## Enabling
 
