@@ -19,10 +19,13 @@ module RobotLab
       adapter.record(content: content, reasoning: reasoning, category: category)
 
       # Add the fact to the robot's session learnings (prepended to later runs).
-      # HTM deduplicates by content hash, so the on_learn callback that follows is safe.
-      learner&.learn(content)
+      # It is already in HTM, so the on_learn callback must not write it again.
+      RobotLab::Durable::Hook.already_recorded(content) { learner&.learn(content) }
 
       "Recorded: #{content}"
+    rescue HTM::RejectedError => e
+      # The message names the field and what was found, but never quotes a secret.
+      "Not recorded: #{e.message}"
     end
 
     # The robot whose session learnings are updated: the tool's own robot

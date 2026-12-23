@@ -16,7 +16,7 @@ Cross-session durable memory for the [RobotLab](https://github.com/MadBomber/rob
 ## Prerequisites
 
 - PostgreSQL with the pgvector extension enabled.
-- The `htm` gem — see documentation at https://madbomber.github.io/htm.
+- The `htm` gem, 0.3 or newer — see documentation at https://madbomber.github.io/htm. An HTM database created by an earlier version needs `htm db migrate`, from the `htm-cli` gem (0.3.0 adds migrations 00017 to 00019).
 - The `robot_lab` gem.
 
 ## Installation
@@ -69,7 +69,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Description |
 |--------|-------------|
-| `record(content:, reasoning: nil, category: 'fact')` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so calling `record` with identical content is safe — but the first write wins: a duplicate does not update the stored `reasoning` or `category`. |
+| `record(content:, reasoning: nil, category: 'fact', gate: :all)` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
 | `recall(query:, limit: 20, strategy: :hybrid)` | Searches stored memory and returns an array of `Entry` objects. HTM's recall rows carry no metadata, so `reasoning` and `category` are fetched with one extra lookup of the recalled node ids. |
 | `htm` | Direct access to the underlying `HTM` instance for advanced use. |
 
@@ -93,7 +93,24 @@ Calls `Hook.current_adapter.recall(query:)` with the query text provided by the 
 
 ### RecordKnowledge
 
-Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own: robot_lab (0.6.3+) binds it at the start of each run, whether `RobotLab::RecordKnowledge` was attached as a bare class or an instance. A tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). Because HTM deduplicates by content hash, no explicit double-write prevention is necessary.
+Calls `adapter.record(content:, reasoning:, category:)` to persist a new memory, then calls `robot.learn(content)` to update session context. The robot is the tool's own: robot_lab (0.6.3+) binds it at the start of each run, whether `RobotLab::RecordKnowledge` was attached as a bare class or an instance. A tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). The `learn` call does not write the text to HTM again, so one tool call counts as one statement.
+
+## Write gate
+
+HTM can check content for noise (terminal output, stack traces, bare acknowledgements) and well-known secret formats before storing it. **The check is off unless you turn it on in HTM's configuration**, for example with `HTM_WRITE_GATE__MODE=strict`:
+
+| `write_gate.mode` | Flagged content |
+|-------------------|-----------------|
+| `off` (default) | Stored; nothing is checked. |
+| `warn` | Stored, logged and stamped in the entry's metadata. |
+| `strict` | Not stored. |
+
+In `strict` mode a rejection does not stop the robot's run:
+
+- `RecordKnowledge` returns `Not recorded: <why>` to the model, naming the field that was refused, and the text is not added to the robot's session learnings.
+- A line learned with `robot.learn` stays in the session learnings but is not persisted; the reasons are logged as a warning.
+
+The reasons never quote a secret, only its label (such as `aws_access_key`). `content` is checked for noise and secrets, `reasoning` for secrets only. Your own code can narrow the check for one call with `adapter.record(content:, gate: :secrets)` or turn it off for both fields with `gate: :none`. See HTM's [write gate guide](https://madbomber.github.io/htm/guides/write-gate/).
 
 ## Day Trader Demo
 

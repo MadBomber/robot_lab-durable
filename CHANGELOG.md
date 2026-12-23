@@ -1,7 +1,13 @@
 ## [Unreleased]
 
+### Added
+
+- HTM's write gate in `strict` mode no longer breaks a run: `RecordKnowledge` returns `Not recorded: <why>` to the model and learns nothing, and `on_learn` logs the reasons and carries on. `Adapter#record` accepts HTM's `gate:` option. (#9)
+- With the write gate on, `reasoning` is checked for secrets as well. HTM itself checks only the content.
+
 ### Fixed
 
+- **`RecordKnowledge` wrote every fact twice**: once itself and once through `robot.learn` and `on_learn`. HTM 0.3 counts the repeat in `restated_count`, so each fact ranked higher than it should and was protected from archiving. `on_learn` now skips text the tool has just written (new `Hook.already_recorded`). Counts already stored are not corrected. (#8)
 - **Recalled entries lost `reasoning` and `category`.** HTM's raw recall rows do not include the `metadata` column, so every `Entry` came back with `reasoning: nil` and `category: :fact`. `Adapter#recall` now fetches the recalled nodes' metadata with one extra query (`Adapter#metadata_for`, via `HTM::Models::Node`).
 - **`RecordKnowledge` attached as a bare class half-succeeded** — it wrote to HTM and then raised on `nil.learn`. The tool now falls back to the robot of the active durable run (new `Hook.current_robot`) and skips the `learn` step when no robot is available.
 - `RecallKnowledge` no longer prints a dangling ` — ` for entries stored without reasoning.
@@ -9,6 +15,8 @@
 
 ### Changed
 
+- Requires `htm ~> 0.3` (was unconstrained). Existing HTM databases need `htm db migrate` (from the `htm-cli` gem); 0.3.0 adds migrations 00017 to 00019. Recall, metadata lookup and recording were checked against htm 0.3.0 on PostgreSQL.
+- `Gemfile.local` points at htm's current location (`../../htm_project/htm`) and uses minitest 6, like `Gemfile`.
 - Requires `robot_lab` 0.6.3 or newer, which binds every `RobotLab::Tool` in a robot's `local_tools` to that robot at the start of each run. `RecordKnowledge` attached as a bare class now learns on its own robot; `Hook.current_robot` remains the fallback for a tool executed outside `Robot#run`.
 - `Adapter.new` accepts an optional `node_source:` (defaults to `HTM::Models::Node`).
 - `redis` added to the development/test Gemfile group for the Day Trader example.
