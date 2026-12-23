@@ -59,6 +59,12 @@ module RobotLab
                      entry.with(epistemic_status: :inferred, confidence: 0.6, restated_count: 3).label
       end
 
+      def test_direct_tells_stated_from_concluded
+        entry = Entry.from_node(build_node)
+        %i[asserted extracted].each { |status| assert_predicate entry.with(epistemic_status: status), :direct? }
+        %i[inferred hypothesis].each { |status| refute_predicate entry.with(epistemic_status: status), :direct? }
+      end
+
       def test_knowledge_fields_have_defaults
         [Entry.from_node(build_node), Entry.new(node_id: 1, content: 'c', reasoning: nil, category: :fact, created_at: nil)].each do |entry|
           assert_equal [1, :asserted], [entry.restated_count, entry.epistemic_status]

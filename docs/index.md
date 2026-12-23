@@ -201,8 +201,6 @@ Allows the LLM to query the robot's durable memory store.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `query` | String | yes | Natural-language description of the decision you are about to make |
-| `category` | String | no | Only memories recorded in this category |
-| `stated_only` | Boolean | no | `true` leaves out inferred memories |
 
 `limit` and `strategy` are not exposed as tool parameters — the tool always calls `adapter.recall` with its defaults (`limit: 20`, `strategy: :hybrid`). Use `Hook.current_adapter` directly (see [Adapter API](#adapter-api)) if you need to control those.
 
@@ -211,12 +209,14 @@ Returns formatted text entries (`"[label] content — reasoning"`, one per line,
 Implementation calls:
 
 ```ruby
-Hook.current_adapter.recall(query: query, **filters_for(category, stated_only))
+Hook.current_adapter.recall(query: query)
 ```
 
 The label starts with the entry's number and category, then adds only what is informative: `inferred` when it was not stated directly, its confidence when rated, and how often it was stated when more than once. For example: `[#42 pattern, inferred, confidence 0.6, stated 3 times]`.
 
-Two optional filters are offered to the model: `category`, and `stated_only` to leave out inferred memories. When a filtered search finds nothing, the reply suggests trying again without the filter instead of skipping.
+The entries are followed by a reminder to pass the number of an outdated one in `supersedes`, and, when any entry was not stated directly, by a note to say so when using it.
+
+The filters of `Adapter#recall` are not offered to the model. In trials with local models, they were set on ordinary questions and hid the answer: `category: fact` leaves out a corrected fact, and a stated-only filter leaves out every pattern. Call `Hook.current_adapter.recall` from your own tool if you need them.
 
 ### RecordKnowledge
 

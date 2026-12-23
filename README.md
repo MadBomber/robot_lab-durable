@@ -98,7 +98,9 @@ Calls `Hook.current_adapter.recall(query:)` with the query text provided by the 
 
 The label starts with the entry's number and category, then adds only what is informative: `inferred` when it was not stated directly, its confidence when rated, and how often it was stated when more than once. For example: `[#42 pattern, inferred, confidence 0.6, stated 3 times]`.
 
-Two optional filters are offered to the model: `category`, and `stated_only` to leave out inferred memories. When a filtered search finds nothing, the reply suggests trying again without the filter instead of skipping.
+The entries are followed by a reminder to pass the number of an outdated one in `supersedes`, and, when any entry was not stated directly, by a note to say so when using it.
+
+The filters of `Adapter#recall` are not offered to the model. In trials with local models, they were set on ordinary questions and hid the answer: `category: fact` leaves out a corrected fact, and a stated-only filter leaves out every pattern. Call `Hook.current_adapter.recall` from your own tool if you need them.
 
 ### RecordKnowledge
 

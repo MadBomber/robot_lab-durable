@@ -4,8 +4,9 @@
 
 - Entity profiles: `robot.on(RobotLab::Durable::Hook, context: { profile: "Maria Okafor" })` shows the model HTM's profile of that entity on every run. `Adapter` passes `profile`, `profile_context`, `profile_add`, `profile_edit`, `profile_remove` and `profile_restore` to HTM. (#12)
 - Memories record how they are known. `observation` and `pattern` are stored as inferred, other categories as stated directly, and `RecordKnowledge` and `Adapter#record` take an optional `confidence`. `Adapter#record` also takes `evidence:`. (#11)
-- `Adapter#recall` filters by `category:`, `status:`, `min_confidence:`, `entity:` and `entities:`, and takes `explain:`. `RecallKnowledge` offers the model `category` and `stated_only`. (#11)
-- `Entry` has `restated_count`, `epistemic_status`, `confidence` and `explanation`. (#11)
+- `Adapter#recall` filters by `category:`, `status:`, `min_confidence:`, `entity:` and `entities:`, and takes `explain:`. These are for code; `RecallKnowledge` does not offer them to the model, because models set them on ordinary questions and that hides answers. (#11)
+- `RecallKnowledge` ends its reply with a reminder to pass the number of an outdated memory in `supersedes`, and says when entries were inferred. Without the reminder, a small local model recorded the correction but left the old memory active.
+- `Entry` has `restated_count`, `epistemic_status`, `confidence` and `explanation`, and `direct?`. (#11)
 - A correction can retire the memory it corrects: `RecordKnowledge` takes an optional `supersedes` list, and `Adapter#record` takes `supersedes:` and `reason:`. An id that is not an active memory is reported to the model and nothing is stored. (#10)
 - HTM's write gate in `strict` mode no longer breaks a run: `RecordKnowledge` returns `Not recorded: <why>` to the model and learns nothing, and `on_learn` logs the reasons and carries on. `Adapter#record` accepts HTM's `gate:` option. (#9)
 - With the write gate on, `reasoning` is checked for secrets as well. HTM itself checks only the content.

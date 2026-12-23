@@ -23,6 +23,11 @@ module RobotLab
         )
       end
 
+      # @return [Boolean] whether the memory was stated or copied, not concluded
+      def direct?
+        %i[asserted extracted].include?(epistemic_status)
+      end
+
       # "#42 fact", then only what tells a robot something: how the memory is
       # known when it was not stated directly, its confidence when rated, and
       # how often it was stated when more than once. The number is what
