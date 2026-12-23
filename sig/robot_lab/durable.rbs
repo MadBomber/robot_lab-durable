@@ -17,7 +17,7 @@ module RobotLab
 
       def initialize: (robot_name: String, ?node_source: untyped) -> void
       def recall: (query: String, ?limit: Integer, ?strategy: Symbol) -> Array[Entry]
-      def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol) -> Integer
+      def record: (content: String, ?reasoning: String?, ?category: String | Symbol, ?gate: Symbol, ?supersedes: (Integer | Array[Integer])?, ?reason: String?) -> Integer
       def screen_reasoning: (String? reasoning, Symbol gate) -> untyped
       def metadata_for: (Array[Integer] node_ids) -> Hash[Integer, Hash[String, untyped]]
       def node_source: () -> untyped
@@ -39,7 +39,10 @@ module RobotLab
   end
 
   class RecordKnowledge < Tool
-    def execute: (content: String, reasoning: String, category: String) -> String
+    def execute: (content: String, reasoning: String, category: String, ?supersedes: untyped) -> String
+    def node_ids: (untyped supersedes) -> Array[Integer | String]
+    def node_id: (String text) -> (Integer | String)
+    def replaced_note: (Array[Integer] ids) -> String
     def learner: () -> untyped
   end
 end

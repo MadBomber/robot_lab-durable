@@ -5,27 +5,56 @@ module RobotLab
     description 'Record a piece of knowledge learned during this session. ' \
                 'Use after a decision or discussion reveals something worth remembering: ' \
                 'a user preference, a reliable pattern, or a factual insight. ' \
-                'Recorded knowledge persists across future sessions.'
+                'Recorded knowledge persists across future sessions. ' \
+                'To correct something recalled that is wrong or outdated, use category correction and ' \
+                'pass its #number in supersedes, so that it is no longer recalled.'
 
     parameter :content,   type: 'string', description: 'The knowledge to record, in plain language (one clear statement)'
     parameter :reasoning, type: 'string',
                       description: 'Why this is worth remembering — the observation or discussion that led to it'
     parameter :category,  type: 'string', description: 'One of: fact, preference, pattern, correction'
+    parameter :supersedes, type: 'array', required: false,
+                           description: 'Numbers of the recalled memories this one replaces, e.g. ["42"] for [#42 fact]. ' \
+                                        'Only use numbers shown by recall, and only for memories that are now wrong'
 
-    def execute(content:, reasoning:, category:)
+    # :reek:TooManyStatements -- linear guard, record, learn, reply; the rescue turns a refusal into the reply.
+    def execute(content:, reasoning:, category:, supersedes: nil)
       adapter = RobotLab::Durable::Hook.current_adapter
       return 'No durable session active on this robot.' unless adapter
 
-      adapter.record(content: content, reasoning: reasoning, category: category)
+      replaced = node_ids(supersedes)
+      adapter.record(content: content, reasoning: reasoning, category: category, supersedes: replaced)
 
       # Add the fact to the robot's session learnings (prepended to later runs).
       # It is already in HTM, so the on_learn callback must not write it again.
       RobotLab::Durable::Hook.already_recorded(content) { learner&.learn(content) }
 
-      "Recorded: #{content}"
-    rescue HTM::RejectedError => e
+      "Recorded: #{content}#{replaced_note(replaced)}"
+    rescue HTM::ValidationError => e # includes the write gate's RejectedError
       # The message names the field and what was found, but never quotes a secret.
       "Not recorded: #{e.message}"
+    end
+
+    # The memory numbers in what the model sent: a list or a single value, with
+    # or without the leading "#". Anything unreadable is kept as it is, for HTM
+    # to refuse, because dropping it would leave the wrong memory active.
+    #
+    # @param supersedes [Array, String, Integer, nil]
+    # @return [Array<Integer, String>]
+    def node_ids(supersedes)
+      Array(supersedes).join(',').split(',').map(&:strip).reject(&:empty?).map { |text| node_id(text) }
+    end
+
+    # @param text [String] one memory number, such as "#42"
+    # @return [Integer, String] the number, or the text itself when it is not one
+    def node_id(text)
+      text[/\A#?(\d+)\z/, 1]&.to_i || text
+    end
+
+    # @param ids [Array<Integer>] the memories replaced
+    # @return [String] " (replaces #42, #57)", or "" when there are none
+    def replaced_note(ids)
+      ids.empty? ? '' : " (replaces #{ids.map { |id| "##{id}" }.join(', ')})"
     end
 
     # The robot whose session learnings are updated: the tool's own robot

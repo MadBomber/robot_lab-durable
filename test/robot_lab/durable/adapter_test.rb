@@ -33,8 +33,8 @@ module RobotLab
         @nodes           = []
       end
 
-      def remember(content, metadata: {}, gate: :all)
-        @remembered << { content: content, metadata: metadata, gate: gate }
+      def remember(content, metadata: {}, gate: :all, supersedes: nil, reason: nil)
+        @remembered << { content: content, metadata: metadata, gate: gate, supersedes: supersedes, reason: reason }
         @remembered.size
       end
 
@@ -98,6 +98,23 @@ module RobotLab
         @adapter.record(content: 'Prefer keyword args', reasoning: 'Clearer', category: 'preference')
         assert_equal 1, @fake_htm.remembered.size
         assert_equal 'Prefer keyword args', @fake_htm.remembered.first[:content]
+      end
+
+      def test_record_passes_superseded_ids_with_the_reasoning_as_reason
+        @adapter.record(content: 'new', reasoning: 'user said so', supersedes: [42])
+        assert_equal [[42], 'user said so'], @fake_htm.remembered.first.values_at(:supersedes, :reason)
+      end
+
+      def test_record_prefers_an_explicit_reason
+        @adapter.record(content: 'new', reasoning: 'r', supersedes: 42, reason: 'limit lowered')
+        assert_equal 'limit lowered', @fake_htm.remembered.first[:reason]
+      end
+
+      def test_strict_mode_rejects_a_secret_in_the_reason
+        with_gate_mode(:strict) do
+          assert_raises(HTM::RejectedError) { @adapter.record(content: 'new', reasoning: 'r', supersedes: 42, reason: fake_key) }
+        end
+        assert_empty @fake_htm.remembered
       end
 
       def test_record_screens_everything_unless_told_otherwise

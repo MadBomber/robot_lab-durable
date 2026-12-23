@@ -69,16 +69,25 @@ module RobotLab
       # @param gate [Symbol] what HTM's write gate looks for in content: :all,
       #   :secrets or :none. Reasoning is checked for secrets unless :none.
       #   For trusted callers; not offered to the robot.
+      # @param supersedes [Integer, Array<Integer>, nil] active memories this one
+      #   replaces: HTM retires them in the same transaction
+      # @param reason [String, nil] why they are wrong now (default: reasoning)
       # @return [Integer] HTM node_id
+      # @raise [HTM::ValidationError] when a superseded id is not an active memory;
+      #   nothing is stored
       # @raise [HTM::RejectedError] when write_gate.mode is strict and the gate
       #   flags the content or the reasoning; nothing is stored
-      def record(content:, reasoning: nil, category: 'fact', gate: :all)
+      #
+      # :reek:LongParameterList -- optional keywords passed through to HTM#remember.
+      def record(content:, reasoning: nil, category: 'fact', gate: :all, supersedes: nil, reason: reasoning)
         @htm.remember(
           content,
-          gate:     gate,
-          metadata: HTM::WriteGate.stamped(
+          gate:       gate,
+          supersedes: supersedes,
+          reason:     reason,
+          metadata:   HTM::WriteGate.stamped(
             { 'reasoning' => reasoning, 'category' => category.to_s },
-            screen_reasoning(reasoning, gate)
+            screen_reasoning([reasoning, reason].compact.uniq.join("\n"), gate)
           )
         )
       end
