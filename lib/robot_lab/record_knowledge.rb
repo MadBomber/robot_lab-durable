@@ -16,14 +16,17 @@ module RobotLab
     parameter :supersedes, type: 'array', required: false,
                            description: 'Numbers of the recalled memories this one replaces, e.g. ["42"] for [#42 fact]. ' \
                                         'Only use numbers shown by recall, and only for memories that are now wrong'
+    parameter :confidence, type: 'number', required: false,
+                           description: 'How sure you are, from 0.0 to 1.0. Leave it out for something you were told directly'
 
     # :reek:TooManyStatements -- linear guard, record, learn, reply; the rescue turns a refusal into the reply.
-    def execute(content:, reasoning:, category:, supersedes: nil)
+    def execute(content:, reasoning:, category:, supersedes: nil, confidence: nil)
       adapter = RobotLab::Durable::Hook.current_adapter
       return 'No durable session active on this robot.' unless adapter
 
       replaced = node_ids(supersedes)
-      adapter.record(content: content, reasoning: reasoning, category: category, supersedes: replaced)
+      adapter.record(content: content, reasoning: reasoning, category: category,
+                     supersedes: replaced, confidence: confidence)
 
       # Add the fact to the robot's session learnings (prepended to later runs).
       # It is already in HTM, so the on_learn callback must not write it again.

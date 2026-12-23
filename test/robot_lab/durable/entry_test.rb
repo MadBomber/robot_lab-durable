@@ -45,6 +45,28 @@ module RobotLab
         assert_nil entry.reasoning
       end
 
+      def test_from_node_sets_how_the_memory_is_known
+        row   = { 'restated_count' => 3, 'epistemic_status' => 'inferred', 'confidence' => 0.6, 'explain' => { 'strategy' => 'hybrid' } }
+        entry = Entry.from_node(build_node.merge(row))
+        assert_equal [3, :inferred, 0.6, { 'strategy' => 'hybrid' }],
+                     entry.to_h.values_at(:restated_count, :epistemic_status, :confidence, :explanation)
+      end
+
+      def test_label_mentions_only_what_is_informative
+        entry = Entry.from_node(build_node)
+        assert_equal '#42 preference', entry.label
+        assert_equal '#42 preference, inferred, confidence 0.6, stated 3 times',
+                     entry.with(epistemic_status: :inferred, confidence: 0.6, restated_count: 3).label
+      end
+
+      def test_knowledge_fields_have_defaults
+        [Entry.from_node(build_node), Entry.new(node_id: 1, content: 'c', reasoning: nil, category: :fact, created_at: nil)].each do |entry|
+          assert_equal [1, :asserted], [entry.restated_count, entry.epistemic_status]
+          assert_nil entry.confidence
+          assert_nil entry.explanation
+        end
+      end
+
       def test_from_node_sets_created_at
         entry = Entry.from_node(build_node(created_at: Time.utc(2026, 1, 1)))
         assert_equal Time.utc(2026, 1, 1), entry.created_at

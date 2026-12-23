@@ -18,10 +18,10 @@ ruby -Ilib:test test/<file>  # Run a single test file
 All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robot_lab/`.
 
 **`Adapter`** (`durable/adapter.rb`) — Wraps an `HTM` instance for one robot. Two operations:
-- `recall(query:, limit:, strategy:)` — calls `htm.recall` and maps nodes to `Entry` structs. Strategies: `:vector`, `:fulltext`, `:hybrid` (default). HTM's raw recall rows carry no metadata, so `metadata_for(node_ids)` fetches it in one `HTM::Models::Node` query (the model is injectable via `node_source:` for tests)
-- `record(content:, reasoning:, category:, gate:, supersedes:, reason:)` — calls `htm.remember` with metadata hash. `gate:` is for trusted callers; do not expose it through `RecordKnowledge`
+- `recall(query:, limit:, strategy:, category:, status:, min_confidence:, entity:, entities:, explain:)` — calls `htm.recall` and maps nodes to `Entry` structs. Strategies: `:vector`, `:fulltext`, `:hybrid` (default). HTM's raw recall rows carry no metadata, so `metadata_for(node_ids)` fetches it in one `HTM::Models::Node` query (the model is injectable via `node_source:` for tests)
+- `record(content:, reasoning:, category:, gate:, supersedes:, reason:, confidence:, evidence:)` — calls `htm.remember` with metadata hash. `gate:` is for trusted callers; do not expose it through `RecordKnowledge`
 
-**`Entry`** (`durable/entry.rb`) — `Data.define(:node_id, :content, :reasoning, :category, :created_at)`. Immutable value object. `category` is always a Symbol. Built via `Entry.from_node(node)` from raw HTM node hashes.
+**`Entry`** (`durable/entry.rb`) — `Data.define(:node_id, :content, :reasoning, :category, :created_at, :restated_count, :epistemic_status, :confidence, :explanation)`; the last four have defaults. `label` is the `#42 fact, ...` part of a recall line. Immutable value object. `category` is always a Symbol. Built via `Entry.from_node(node)` from raw HTM node hashes.
 
 **`Hook`** (`durable/hook.rb`) — Subclass of `RobotLab::Hook` with `namespace = :durable`. Manages a per-thread `Adapter` instance:
 - `around_run` — creates an `Adapter` for the robot, stores it and the robot in `Thread.current` (`Hook.current_adapter` / `Hook.current_robot`), tears both down in `ensure`
@@ -50,10 +50,11 @@ result = robot.run("Remember my preference for concise answers.", tools: :inheri
 
 `fact`, `preference`, `pattern`, `correction`, `observation`
 
-The LLM is free to choose — these are stored as metadata strings and returned as Symbols in `Entry#category`. First write wins: HTM does not update the metadata of content it already holds.
+The LLM is free to choose — these are stored as metadata strings and returned as Symbols in `Entry#category`. First write wins: HTM does not update the metadata of content it already holds. `Adapter::CATEGORY_STATUS` marks `observation` and `pattern` as `:inferred` in HTM; the rest are `:asserted`.
 
 ## Key Constraints
 
+- Do not pass HTM's `include_history` through `Adapter#recall`: retired memories come back as ordinary rows and an `Entry` cannot tell them from current ones.
 - The `Adapter` is scoped to `Thread.current` — it is NOT available across Ractors or Fibers.
 - `RecordKnowledge` calls `robot.learn` internally; this triggers the `:learn` hook which calls `on_learn`. `Hook.already_recorded` makes `on_learn` skip the text the tool has just written.
 - With `write_gate.mode: strict`, HTM raises `HTM::RejectedError`. `on_learn` logs the reasons and carries on; `RecordKnowledge` returns `Not recorded: <message>` and does not call `learn`. Neither may log or return the rejected text. HTM's gate reads only the content, so `Adapter#screen_reasoning` checks the reasoning for secrets.

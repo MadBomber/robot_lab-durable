@@ -2,6 +2,9 @@
 
 ### Added
 
+- Memories record how they are known. `observation` and `pattern` are stored as inferred, other categories as stated directly, and `RecordKnowledge` and `Adapter#record` take an optional `confidence`. `Adapter#record` also takes `evidence:`. (#11)
+- `Adapter#recall` filters by `category:`, `status:`, `min_confidence:`, `entity:` and `entities:`, and takes `explain:`. `RecallKnowledge` offers the model `category` and `stated_only`. (#11)
+- `Entry` has `restated_count`, `epistemic_status`, `confidence` and `explanation`. (#11)
 - A correction can retire the memory it corrects: `RecordKnowledge` takes an optional `supersedes` list, and `Adapter#record` takes `supersedes:` and `reason:`. An id that is not an active memory is reported to the model and nothing is stored. (#10)
 - HTM's write gate in `strict` mode no longer breaks a run: `RecordKnowledge` returns `Not recorded: <why>` to the model and learns nothing, and `on_learn` logs the reasons and carries on. `Adapter#record` accepts HTM's `gate:` option. (#9)
 - With the write gate on, `reasoning` is checked for secrets as well. HTM itself checks only the content.
@@ -16,7 +19,7 @@
 
 ### Changed
 
-- `RecallKnowledge` lines now start with the memory's number: `[#42 fact] ...` instead of `[fact] ...`.
+- `RecallKnowledge` lines now start with the memory's number: `[#42 fact] ...` instead of `[fact] ...`. The label also says when a memory was inferred, its confidence, and how often it was stated, where that is informative.
 - Requires `htm ~> 0.3` (was unconstrained). Existing HTM databases need `htm db migrate` (from the `htm-cli` gem); 0.3.0 adds migrations 00017 to 00019. Recall, metadata lookup and recording were checked against htm 0.3.0 on PostgreSQL.
 - `Gemfile.local` points at htm's current location (`../../htm_project/htm`) and uses minitest 6, like `Gemfile`.
 - Requires `robot_lab` 0.6.3 or newer, which binds every `RobotLab::Tool` in a robot's `local_tools` to that robot at the start of each run. `RecordKnowledge` attached as a bare class now learns on its own robot; `Hook.current_robot` remains the fallback for a tool executed outside `Robot#run`.
