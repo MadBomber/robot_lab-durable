@@ -19,7 +19,7 @@
 #   Redis server running on localhost:6379
 #   PostgreSQL configured for HTM (see HTM gem setup)
 #   LM Studio server with the tuner, tagging and embedding models:
-#     LMS_MODEL        (default qwen/qwen3.8-27b) — load it with a context
+#     LMS_MODEL        (default qwen4-35b-a3b-mlx) — load it with a context
 #                      window of 16k tokens or more (lms load <model> -c 16384);
 #                      recalled knowledge overflows LM Studio's 8192 default
 #     LMS_TAG_MODEL    (default openai/gpt-oss-20b)
@@ -263,7 +263,7 @@ redis = Redis.new
 prices = []
 robot  = RobotLab.build(
            name:          "predictor_tuner",
-           model:         ENV.fetch("LMS_MODEL", "qwen/qwen3.8-27b"),
+           model:         ENV.fetch("LMS_MODEL", "qwen4-35b-a3b-mlx"),
            provider:      :lms,
            system_prompt: <<~PROMPT,
              You are a quantitative analyst tuning an ensemble stock price range
