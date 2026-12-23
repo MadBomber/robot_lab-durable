@@ -20,15 +20,31 @@ module RobotLab
         end
 
         # Persist new session learnings to HTM long-term memory.
-        # HTM deduplicates by content hash, so double-writes from RecordKnowledge
-        # are harmless — the second call simply increments remember_count.
+        # Text RecordKnowledge has just written is skipped: HTM would keep one
+        # node, but count the repeat in restated_count and rank it higher.
         def on_learn(ctx)
           return unless ctx.stored
+          return if ctx.text == Thread.current[:robot_lab_durable_recorded]
 
           adapter = current_adapter
           return unless adapter
 
           adapter.record(content: ctx.text, category: :observation)
+        end
+
+        # Run the block with +text+ marked as already written to HTM, so that
+        # learning it does not write it again. Learning any other text inside
+        # the block is persisted as usual.
+        #
+        # @param text [String] compared the way Robot#learn stores it (stripped)
+        # @return [Object] the block's value
+        def already_recorded(text)
+          thread   = Thread.current
+          previous = thread[:robot_lab_durable_recorded]
+          thread[:robot_lab_durable_recorded] = text.to_s.strip
+          yield
+        ensure
+          thread[:robot_lab_durable_recorded] = previous
         end
 
         # Returns the active durable adapter for the current thread, or nil.

@@ -70,6 +70,28 @@ module RobotLab
         assert_equal ['Risk averse'], @robot.learnings
       end
 
+      # Regression (#8): learn fires on_learn, which used to write the text a
+      # second time. A real robot is used so the real :learn hooks run.
+      def test_record_writes_once_when_the_robot_has_the_durable_hook
+        robot = durable_robot
+        start_session(robot: robot)
+        ['Risk averse', " padded \n"].each do |content|
+          RecordKnowledge.new(robot: robot).execute(content: content, reasoning: 'r', category: 'preference')
+        end
+
+        assert_equal(%w[preference preference], @adapter.records.map { |record| record[:category] })
+        assert_equal ['Risk averse', 'padded'], robot.learnings
+      end
+
+      def test_learning_after_a_record_is_still_persisted
+        robot = durable_robot
+        start_session(robot: robot)
+        RecordKnowledge.new(robot: robot).execute(content: 'Risk averse', reasoning: 'r', category: 'preference')
+        robot.learn('Likes bonds')
+
+        assert_equal(['Risk averse', 'Likes bonds'], @adapter.records.map { |record| record[:content] })
+      end
+
       def test_record_without_any_robot_still_records_and_succeeds
         start_session(robot: nil)
         result = RecordKnowledge.new.execute(content: 'c', reasoning: 'r', category: 'fact')
@@ -120,6 +142,10 @@ module RobotLab
       end
 
       private
+
+      def durable_robot
+        RobotLab.build(name: 'learner', system_prompt: 'test').tap { |robot| robot.on(Hook) }
+      end
 
       def entry(content:, reasoning:, category:)
         Entry.new(node_id: 1, content: content, reasoning: reasoning, category: category, created_at: Time.utc(2026, 1, 1))

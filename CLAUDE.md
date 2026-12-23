@@ -25,11 +25,11 @@ All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robo
 
 **`Hook`** (`durable/hook.rb`) — Subclass of `RobotLab::Hook` with `namespace = :durable`. Manages a per-thread `Adapter` instance:
 - `around_run` — creates an `Adapter` for the robot, stores it and the robot in `Thread.current` (`Hook.current_adapter` / `Hook.current_robot`), tears both down in `ensure`
-- `on_learn` — called by the `:learn` hook family when the robot learns something; persists to HTM if `ctx.stored` is true
+- `on_learn` — called by the `:learn` hook family when the robot learns something; persists to HTM if `ctx.stored` is true, unless `RecordKnowledge` has just written the same text
 
 **`RecallKnowledge`** (`recall_knowledge.rb`) — `RobotLab::Tool` subclass. Takes a `query` param, calls `Hook.current_adapter.recall`, formats results for the LLM. Returns "No relevant past knowledge found" when empty — instructs the robot to skip rather than guess.
 
-**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` params. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot (robot_lab ≥ 0.6.3 binds it at the start of each run, even for a tool attached as a bare class) or, for a tool executed outside `Robot#run`, `Hook.current_robot`. HTM deduplicates by content hash so double-writes are harmless.
+**`RecordKnowledge`** (`record_knowledge.rb`) — `RobotLab::Tool` subclass. Takes `content`, `reasoning`, `category` params. Calls `adapter.record` then `learner&.learn(content)` to update in-session memory immediately; `learner` is the tool's own robot (robot_lab ≥ 0.6.3 binds it at the start of each run, even for a tool attached as a bare class) or, for a tool executed outside `Robot#run`, `Hook.current_robot`. The `learn` call is wrapped in `Hook.already_recorded(content)` so `on_learn` does not write the text a second time, which would raise HTM's `restated_count`.
 
 ## Enabling
 
@@ -55,7 +55,7 @@ The LLM is free to choose — these are stored as metadata strings and returned 
 ## Key Constraints
 
 - The `Adapter` is scoped to `Thread.current` — it is NOT available across Ractors or Fibers.
-- `RecordKnowledge` calls `robot.learn` internally; this triggers the `:learn` hook which calls `on_learn`. HTM deduplication prevents a double-write.
+- `RecordKnowledge` calls `robot.learn` internally; this triggers the `:learn` hook which calls `on_learn`. `Hook.already_recorded` makes `on_learn` skip the text the tool has just written.
 - `Hook` loads only when `RobotLab::Hook` is defined; `RecallKnowledge`/`RecordKnowledge` load only when `RobotLab::Tool` is defined. Always `require 'robot_lab'` before `require 'robot_lab/durable'`.
 - The `htm` gem manages its own storage backend (PostgreSQL with vector extensions). Ensure the HTM database is configured and migrated (`htm db migrate`, from the `htm-cli` gem) before use.
 

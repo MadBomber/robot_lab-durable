@@ -106,12 +106,13 @@ The `Durable::Hook` handler implements two lifecycle callbacks.
 
 ### on_learn
 
-Fires after each call to `robot.learn(text)`, but only persists when both of these hold:
+Fires after each call to `robot.learn(text)`, but only persists when all of these hold:
 
 1. `ctx.stored` is true — `robot.learn` sets this only when the text was actually added to the robot's in-memory `@learnings` list. If `text` is a substring of an existing learning, `ctx.stored` stays `false` and `on_learn` returns early without recording. (In the reverse case — an existing learning is a substring of `text` — `robot.learn` drops the shorter learning and stores `text`, so `ctx.stored` is `true`; see `robot.learn`'s dedup rule in `robot_lab` core.)
 2. A durable session is active (`Hook.current_adapter` is non-nil).
+3. `RecordKnowledge` has not just written the same text (see `Hook.already_recorded`).
 
-When both hold, calls:
+When all hold, calls:
 
 ```ruby
 adapter.record(content: ctx.text, category: :observation)
@@ -167,10 +168,10 @@ Implementation calls:
 
 ```ruby
 adapter.record(content: content, reasoning: reasoning, category: category)
-learner&.learn(content)   # learner = robot || Hook.current_robot
+Hook.already_recorded(content) { learner&.learn(content) }   # learner = robot || Hook.current_robot
 ```
 
-`robot.learn` adds the content to the robot's in-memory learnings, which `robot_lab` prepends to the user message on each later `run()` of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). Because HTM deduplicates by content hash, the subsequent `on_learn` callback does not produce a duplicate entry.
+`robot.learn` adds the content to the robot's in-memory learnings, which `robot_lab` prepends to the user message on each later `run()` of the same robot object. It is called on the tool's own robot, which robot_lab (0.6.3+) binds at the start of each run whether the tool was attached as a bare class or an instance; a tool executed outside `Robot#run` falls back to the robot of the active durable run (`Hook.current_robot`). The `learn` call runs inside `Hook.already_recorded(content)`, so the subsequent `on_learn` callback does not write the text again and one tool call counts as one statement in HTM.
 
 ---
 

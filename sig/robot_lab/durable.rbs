@@ -26,6 +26,7 @@ module RobotLab
     class Hook < RobotLab::Hook
       def self.around_run: (untyped ctx) { () -> untyped } -> untyped
       def self.on_learn: (untyped ctx) -> void
+      def self.already_recorded: [T] (String text) { () -> T } -> T
       def self.current_adapter: () -> Adapter?
       def self.current_robot: () -> untyped
     end

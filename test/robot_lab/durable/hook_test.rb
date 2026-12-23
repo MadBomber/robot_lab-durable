@@ -110,6 +110,33 @@ module RobotLab
         # No adapter set — should be a no-op, not raise
       end
 
+      # ── already_recorded ─────────────────────────────────────────────────────
+
+      def test_on_learn_skips_only_the_text_already_recorded
+        Thread.current[:robot_lab_durable_adapter] = @fake_adapter
+        Hook.already_recorded(" known \n") do
+          Hook.on_learn(learn_ctx(text: 'known', stored: true))
+          Hook.on_learn(learn_ctx(text: 'new', stored: true))
+        end
+        assert_equal(['new'], @fake_adapter.records.map { |record| record[:content] })
+      end
+
+      def test_already_recorded_ends_with_the_block_even_when_it_raises
+        Thread.current[:robot_lab_durable_adapter] = @fake_adapter
+        assert_raises(RuntimeError) { Hook.already_recorded('known') { raise 'boom' } }
+        Hook.on_learn(learn_ctx(text: 'known', stored: true))
+        assert_equal 1, @fake_adapter.records.size
+      end
+
+      def test_already_recorded_restores_the_outer_text_when_nested
+        Thread.current[:robot_lab_durable_adapter] = @fake_adapter
+        Hook.already_recorded('outer') do
+          Hook.already_recorded('inner') { nil }
+          Hook.on_learn(learn_ctx(text: 'outer', stored: true))
+        end
+        assert_empty @fake_adapter.records
+      end
+
       # ── integration: on_learn inside around_run ───────────────────────────────
 
       def test_learning_during_run_is_persisted
