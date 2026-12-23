@@ -19,6 +19,30 @@ module RobotLab
           clear_robot
         end
 
+        # Show the model an HTM entity profile, when one is set with
+        # +robot.on(Hook, context: { profile: 'Maria Okafor' })+.
+        #
+        # Around the generation rather than the run: by now robot_lab has
+        # rendered the template and applied agent skills, which would
+        # otherwise drop the profile or make it permanent.
+        def around_llm_generation(ctx, &)
+          options = ctx.local
+          ProfilePrompt.new(ctx.robot.chat, profile_text(options.profile, options.profile_max_tokens)).during(&)
+        end
+
+        # @param entity [String, Integer, nil] name, alias or id
+        # @param max_tokens [Integer, nil] whole entries are left out to fit
+        # @return [String] the profile, or "" when there is none to show. An
+        #   entity HTM cannot find is logged, and the run goes on without it.
+        def profile_text(entity, max_tokens)
+          return '' unless entity && current_adapter
+
+          current_adapter.profile_context(entity, max_tokens: max_tokens)
+        rescue HTM::NotFoundError, HTM::EntityError => e
+          RobotLab.config.logger.warn("Durable: no profile shown: #{e.message}")
+          ''
+        end
+
         # Persist new session learnings to HTM long-term memory.
         # Text RecordKnowledge has just written is skipped: HTM would keep one
         # node, but count the repeat in restated_count and rank it higher.

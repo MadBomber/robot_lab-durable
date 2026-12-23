@@ -58,9 +58,10 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 ### Hook lifecycle
 
-`RobotLab::Durable::Hook` is registered via `robot.on(...)` and plugs into two lifecycle events:
+`RobotLab::Durable::Hook` is registered via `robot.on(...)` and plugs into three lifecycle events:
 
 - **`around_run`** — creates a thread-local `Adapter` instance keyed to `ctx.robot.name`, makes it (and the running robot, via `Hook.current_robot`) available to tools for the duration of the run, and clears it in `ensure` so state never leaks across run boundaries.
+- **`around_llm_generation`** — shows the model a [profile](#profiles) while it is called, when one is set.
 - **`on_learn`** — fires after each new session learning is stored in memory. When a durable session is active, persists the text via `adapter.record(content:, category: :observation)`.
 
 ### Adapter
@@ -112,6 +113,30 @@ To correct a memory, the robot passes its number from the recall output in `supe
 - If a number is not an active memory, nothing is stored and the tool returns `Not recorded: supersedes: no active node <id>`.
 - HTM's memory is shared, so a robot can retire a memory that another robot recorded.
 - The old text stays in the session learnings of a robot that learned it earlier in the same session; `robot_lab` has no call to remove one.
+
+## Profiles
+
+HTM can keep a [profile](https://madbomber.github.io/htm/guides/profiles/) of a person, project or other entity: a short list of lasting statements about it. Recall finds memories that match a query; a profile is shown to the model on every run, whatever was asked. Name the entity when you register the hook:
+
+```ruby
+robot.on(RobotLab::Durable::Hook, context: { profile: "Maria Okafor", profile_max_tokens: 500 })
+```
+
+`profile` is a name, alias or id. `profile_max_tokens` is optional and leaves out whole entries to fit. The profile is a separate system message after the robot's own instructions, present only while the model is called.
+
+**HTM never starts a profile by itself.** The entity must exist and someone must write the first entry:
+
+```ruby
+adapter = RobotLab::Durable::Adapter.new(robot_name: "setup")
+note = adapter.record(content: "Maria Okafor asked for measurements in metric units, always")
+adapter.htm.add_entity(note, "Maria Okafor", type: :person)
+adapter.profile_add("Maria Okafor", kind: :instruction, content: "Give measurements in metric units", sources: [note])
+```
+
+- `profile`, `profile_context`, `profile_add`, `profile_edit`, `profile_remove` and `profile_restore` are passed straight to HTM. A write that breaks one of its rules raises `HTM::ProfileError`, whose `reason` says which.
+- If HTM does not know the entity, a warning is logged and the run goes on without a profile. If the profile has no entries, nothing is shown.
+- To choose the profile for each run, for example by signed-in user, set it in an earlier hook: `ctx.ext(:durable).profile = "Bob"` in `before_run`.
+- Profiles are shared by all robots, and HTM's write gate does not check their entries. Do not put secrets in them.
 
 ## Write gate
 

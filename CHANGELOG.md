@@ -2,6 +2,7 @@
 
 ### Added
 
+- Entity profiles: `robot.on(RobotLab::Durable::Hook, context: { profile: "Maria Okafor" })` shows the model HTM's profile of that entity on every run. `Adapter` passes `profile`, `profile_context`, `profile_add`, `profile_edit`, `profile_remove` and `profile_restore` to HTM. (#12)
 - Memories record how they are known. `observation` and `pattern` are stored as inferred, other categories as stated directly, and `RecordKnowledge` and `Adapter#record` take an optional `confidence`. `Adapter#record` also takes `evidence:`. (#11)
 - `Adapter#recall` filters by `category:`, `status:`, `min_confidence:`, `entity:` and `entities:`, and takes `explain:`. `RecallKnowledge` offers the model `category` and `stated_only`. (#11)
 - `Entry` has `restated_count`, `epistemic_status`, `confidence` and `explanation`. (#11)

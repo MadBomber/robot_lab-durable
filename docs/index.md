@@ -89,6 +89,30 @@ raw_nodes = adapter.htm.recall("risk tolerance", strategy: :vector, raw: true)
 
 Use `adapter.htm` when you need HTM operations not exposed through `Adapter`, such as bulk deletion or direct node inspection.
 
+### Profiles
+
+HTM can keep a [profile](https://madbomber.github.io/htm/guides/profiles/) of a person, project or other entity: a short list of lasting statements about it. Recall finds memories that match a query; a profile is shown to the model on every run, whatever was asked. Name the entity when you register the hook:
+
+```ruby
+robot.on(RobotLab::Durable::Hook, context: { profile: "Maria Okafor", profile_max_tokens: 500 })
+```
+
+`profile` is a name, alias or id. `profile_max_tokens` is optional and leaves out whole entries to fit. The profile is a separate system message after the robot's own instructions, present only while the model is called.
+
+**HTM never starts a profile by itself.** The entity must exist and someone must write the first entry:
+
+```ruby
+adapter = RobotLab::Durable::Adapter.new(robot_name: "setup")
+note = adapter.record(content: "Maria Okafor asked for measurements in metric units, always")
+adapter.htm.add_entity(note, "Maria Okafor", type: :person)
+adapter.profile_add("Maria Okafor", kind: :instruction, content: "Give measurements in metric units", sources: [note])
+```
+
+- `profile`, `profile_context`, `profile_add`, `profile_edit`, `profile_remove` and `profile_restore` are passed straight to HTM. A write that breaks one of its rules raises `HTM::ProfileError`, whose `reason` says which.
+- If HTM does not know the entity, a warning is logged and the run goes on without a profile. If the profile has no entries, nothing is shown.
+- To choose the profile for each run, for example by signed-in user, set it in an earlier hook: `ctx.ext(:durable).profile = "Bob"` in `before_run`.
+- Profiles are shared by all robots, and HTM's write gate does not check their entries. Do not put secrets in them.
+
 ### Write gate
 
 HTM can check content for noise (terminal output, stack traces, bare acknowledgements) and well-known secret formats before storing it. **The check is off unless you turn it on in HTM's configuration**, for example with `HTM_WRITE_GATE__MODE=strict`:
@@ -128,7 +152,7 @@ The reasons never quote a secret, only its label (such as `aws_access_key`). `co
 
 ## Hook Lifecycle
 
-The `Durable::Hook` handler implements two lifecycle callbacks.
+The `Durable::Hook` handler implements three lifecycle callbacks.
 
 ### around_run
 
@@ -137,6 +161,10 @@ The `Durable::Hook` handler implements two lifecycle callbacks.
 3. Stores the adapter and the robot as thread-locals so tools can reach them via `Hook.current_adapter` and `Hook.current_robot`.
 4. Yields to execute the actual robot run.
 5. In `ensure`, clears the thread-local adapter and robot so state never leaks to subsequent runs on the same thread.
+
+### around_llm_generation
+
+Shows the model the [profile](#profiles) set in the hook's `context:`, if any, for the length of the model call. It runs around the call rather than the run because `robot_lab` renders templates and applies agent skills in between, which would drop the profile or make it permanent.
 
 ### on_learn
 

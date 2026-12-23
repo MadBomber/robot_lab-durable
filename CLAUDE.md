@@ -25,6 +25,7 @@ All source lives under `lib/robot_lab/durable/` plus two tool files at `lib/robo
 
 **`Hook`** (`durable/hook.rb`) — Subclass of `RobotLab::Hook` with `namespace = :durable`. Manages a per-thread `Adapter` instance:
 - `around_run` — creates an `Adapter` for the robot, stores it and the robot in `Thread.current` (`Hook.current_adapter` / `Hook.current_robot`), tears both down in `ensure`
+- `around_llm_generation` — adds the HTM entity profile named in the hook's `context: { profile: }` as a second system message (`ProfilePrompt`), then removes it. Not in `around_run`: template re-rendering and agent skills replace the instructions after that starts
 - `on_learn` — called by the `:learn` hook family when the robot learns something; persists to HTM if `ctx.stored` is true, unless `RecordKnowledge` has just written the same text
 
 **`RecallKnowledge`** (`recall_knowledge.rb`) — `RobotLab::Tool` subclass. Takes a `query` param, calls `Hook.current_adapter.recall`, formats results for the LLM. Returns "No relevant past knowledge found" when empty — instructs the robot to skip rather than guess.
