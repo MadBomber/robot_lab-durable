@@ -10,6 +10,8 @@
 ### Changed
 
 - Requires `robot_lab` 0.6.3 or newer, which binds every `RobotLab::Tool` in a robot's `local_tools` to that robot at the start of each run. `RecordKnowledge` attached as a bare class now learns on its own robot; `Hook.current_robot` remains the fallback for a tool executed outside `Robot#run`.
+- Requires `htm ~> 0.3` (was unconstrained). Existing HTM databases need `htm db migrate` (from the `htm-cli` gem); 0.3.0 adds migrations 00017 to 00019. Recall, metadata lookup and recording were checked against htm 0.3.0 on PostgreSQL.
+- `Gemfile.local` points at htm's current location (`../../htm_project/htm`) and uses minitest 6, like `Gemfile`.
 - `Adapter.new` accepts an optional `node_source:` (defaults to `HTM::Models::Node`).
 - `redis` added to the development/test Gemfile group for the Day Trader example.
 - Gemspec description and `sig/robot_lab/durable.rbs` brought up to date with the current API.

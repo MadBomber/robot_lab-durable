@@ -16,7 +16,7 @@ Cross-session durable memory for the [RobotLab](https://github.com/MadBomber/rob
 ## Prerequisites
 
 - PostgreSQL with the pgvector extension enabled.
-- The `htm` gem — see documentation at https://madbomber.github.io/htm.
+- The `htm` gem, 0.3 or newer — see documentation at https://madbomber.github.io/htm. An HTM database created by an earlier version needs `htm db migrate`, from the `htm-cli` gem (0.3.0 adds migrations 00017 to 00019).
 - The `robot_lab` gem.
 
 ## Installation
@@ -54,7 +54,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Arguments | Returns | Notes |
 |--------|-----------|---------|-------|
-| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`) | Integer (HTM node_id) | Calls `htm.remember(content, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash — safe to call with the same content multiple times. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
+| `record` | `content:` (String, required), `reasoning:` (String, optional), `category:` (String/Symbol, default `'fact'`) | Integer (HTM node_id) | Calls `htm.remember(content, metadata: { reasoning:, category: })`. HTM deduplicates by SHA-256 content hash: repeating the same content keeps one node but raises its `restated_count`, which makes it rank higher in recall. First write wins: a duplicate returns the existing node id and does not update its stored `reasoning` or `category`. |
 | `recall` | `query:` (String, required), `limit:` (Integer, default 20), `strategy:` (Symbol, default `:hybrid`) | `Array<Entry>` | Calls `htm.recall(query, limit:, strategy:, raw: true)`, looks up the recalled nodes' metadata via `metadata_for` (HTM's raw recall rows do not include it), then wraps each result in `Entry.from_node`. |
 | `metadata_for` | `node_ids` (Array of Integer) | `Hash` of node id => metadata Hash | One query: `HTM::Models::Node.where(id: node_ids).select_map(%i[id metadata])`. Returns `{}` without querying when `node_ids` is empty. |
 | `htm` | — | `HTM` instance | Direct access to the underlying HTM object for advanced operations. |

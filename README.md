@@ -16,7 +16,7 @@ Cross-session durable memory for the [RobotLab](https://github.com/MadBomber/rob
 ## Prerequisites
 
 - PostgreSQL with the pgvector extension enabled.
-- The `htm` gem — see documentation at https://madbomber.github.io/htm.
+- The `htm` gem, 0.3 or newer — see documentation at https://madbomber.github.io/htm. An HTM database created by an earlier version needs `htm db migrate`, from the `htm-cli` gem (0.3.0 adds migrations 00017 to 00019).
 - The `robot_lab` gem.
 
 ## Installation
@@ -69,7 +69,7 @@ No `domain:` argument is required. The robot's `name` is passed to HTM as `robot
 
 | Method | Description |
 |--------|-------------|
-| `record(content:, reasoning: nil, category: 'fact')` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so calling `record` with identical content is safe — but the first write wins: a duplicate does not update the stored `reasoning` or `category`. |
+| `record(content:, reasoning: nil, category: 'fact')` | Stores a memory entry. HTM deduplicates by SHA-256 content hash, so repeating identical content keeps one entry but raises its `restated_count`, which makes it rank higher in recall. The first write wins: a duplicate does not update the stored `reasoning` or `category`. |
 | `recall(query:, limit: 20, strategy: :hybrid)` | Searches stored memory and returns an array of `Entry` objects. HTM's recall rows carry no metadata, so `reasoning` and `category` are fetched with one extra lookup of the recalled node ids. |
 | `htm` | Direct access to the underlying `HTM` instance for advanced use. |
 

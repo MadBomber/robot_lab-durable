@@ -6,7 +6,7 @@ module RobotLab
   module Durable
     # Stand-in for HTM — records calls without hitting PostgreSQL.
     #
-    # #recall returns rows shaped like HTM 0.0.32's real raw rows (see
+    # #recall returns rows shaped like HTM 0.3.0's real raw rows (see
     # HTM::LongTermMemory hybrid/vector/fulltext search): string keys, an
     # Integer id, a Time created_at, ranking columns — and NO 'metadata' key.
     class FakeHTM

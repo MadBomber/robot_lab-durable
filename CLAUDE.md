@@ -57,7 +57,7 @@ The LLM is free to choose — these are stored as metadata strings and returned 
 - The `Adapter` is scoped to `Thread.current` — it is NOT available across Ractors or Fibers.
 - `RecordKnowledge` calls `robot.learn` internally; this triggers the `:learn` hook which calls `on_learn`. HTM deduplication prevents a double-write.
 - `Hook` loads only when `RobotLab::Hook` is defined; `RecallKnowledge`/`RecordKnowledge` load only when `RobotLab::Tool` is defined. Always `require 'robot_lab'` before `require 'robot_lab/durable'`.
-- The `htm` gem manages its own storage backend (PostgreSQL with vector extensions). Ensure the HTM database is configured before use.
+- The `htm` gem manages its own storage backend (PostgreSQL with vector extensions). Ensure the HTM database is configured and migrated (`htm db migrate`, from the `htm-cli` gem) before use.
 
 ## Testing
 
